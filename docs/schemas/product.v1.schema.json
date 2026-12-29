@@ -1,0 +1,223 @@
+{
+  "$defs": {
+    "MoneyAmount": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount"
+        },
+        "currency": {
+          "default": "INR",
+          "enum": [
+            "INR",
+            "USD",
+            "EUR",
+            "GBP"
+          ],
+          "title": "Currency",
+          "type": "string"
+        }
+      },
+      "title": "MoneyAmount",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Canonical validated representation of any catalog or extracted fashion product.",
+  "properties": {
+    "schema_version": {
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "product_id": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Product Id",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "brand": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Brand"
+    },
+    "category": {
+      "default": "uncategorized",
+      "maxLength": 80,
+      "title": "Category",
+      "type": "string"
+    },
+    "gender": {
+      "default": "unisex",
+      "enum": [
+        "women",
+        "men",
+        "unisex"
+      ],
+      "title": "Gender",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
+    "price": {
+      "$ref": "#/$defs/MoneyAmount"
+    },
+    "discounted_price": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MoneyAmount"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "images": {
+      "items": {
+        "format": "uri",
+        "maxLength": 2083,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Images",
+      "type": "array"
+    },
+    "colours": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Colours",
+      "type": "array"
+    },
+    "sizes": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 25,
+      "title": "Sizes",
+      "type": "array"
+    },
+    "materials": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Materials",
+      "type": "array"
+    },
+    "merchant": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Merchant"
+    },
+    "source_url": {
+      "anyOf": [
+        {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Url"
+    },
+    "verification_status": {
+      "default": "unverified",
+      "enum": [
+        "verified",
+        "unverified",
+        "sample_seed",
+        "manual_entry"
+      ],
+      "title": "Verification Status",
+      "type": "string"
+    },
+    "is_sample_data": {
+      "default": false,
+      "title": "Is Sample Data",
+      "type": "boolean"
+    },
+    "extraction_status": {
+      "default": "manual",
+      "enum": [
+        "success",
+        "partial",
+        "failed",
+        "manual"
+      ],
+      "title": "Extraction Status",
+      "type": "string"
+    },
+    "provenance": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Provenance",
+      "type": "object"
+    },
+    "extracted_at": {
+      "format": "date-time",
+      "title": "Extracted At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "product_id",
+    "title"
+  ],
+  "title": "CanonicalProduct",
+  "type": "object"
+}

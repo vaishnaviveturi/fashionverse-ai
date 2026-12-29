@@ -1,0 +1,34 @@
+# Environment & Secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.secret
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+backend/*.db
+backend/*.sqlite3
+backend/generated_images/*
+!backend/generated_images/.gitkeep
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local checkpoints
+.checkpoints/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

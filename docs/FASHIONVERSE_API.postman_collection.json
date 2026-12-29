@@ -1,0 +1,68 @@
+{
+  "info": {
+    "name": "FASHIONVERSE AI API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Shop. Create. Visualize. Understand. Choose Sustainably."
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": { "method": "GET", "url": "{{base_url}}/health" }
+    },
+    {
+      "name": "Auth - Demo Customer Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"demo@fashionverse.app\",\"password\":\"Style@12345\"}" },
+        "url": "{{base_url}}/auth/login"
+      }
+    },
+    {
+      "name": "Catalog - List Products",
+      "request": { "method": "GET", "url": "{{base_url}}/catalog/products?gender=women&sort=price_asc" }
+    },
+    {
+      "name": "URL Import - Active JSON Schema",
+      "request": { "method": "GET", "url": "{{base_url}}/url-import/schema" }
+    },
+    {
+      "name": "AI Stylist - Chat",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"message\":\"Pastel wedding outfit with minimal jewellery under ₹5,000\"}" },
+        "url": "{{base_url}}/stylist/chat"
+      }
+    },
+    {
+      "name": "Outfit Creator - Generate Concept",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"occasion\":\"office\",\"style\":\"minimalist\",\"preferred_colours\":[\"Cream\",\"Muted Olive\",\"Charcoal\"],\"budget_inr\":5000,\"season\":\"summer\",\"gender\":\"women\"}" },
+        "url": "{{base_url}}/creator/generate"
+      }
+    },
+    {
+      "name": "Sustainability RAG - Audit Product",
+      "request": { "method": "GET", "url": "{{base_url}}/sustainability/audit/prod-linen-blazer-olive" }
+    },
+    {
+      "name": "Virtual Studio - Capabilities",
+      "request": { "method": "GET", "url": "{{base_url}}/virtual-studio/capabilities" }
+    },
+    {
+      "name": "Admin - Overview (Requires Admin JWT)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{base_url}}/admin/overview"
+      }
+    }
+  ]
+}
