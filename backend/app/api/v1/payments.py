@@ -475,6 +475,23 @@ async def razorpay_webhook(
     return {"ok": True, "duplicate": False}
 
 
+@router.get("/payments/my")
+def list_my_payments(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT p.id, p.order_id, p.provider, p.provider_order_id, p.provider_payment_id,
+                      p.amount_paise, p.currency, p.status, p.created_at, p.updated_at,
+                      o.status AS order_status, o.payment_status
+               FROM payments p
+               JOIN orders o ON o.id = p.order_id
+               WHERE p.user_id = ?
+               ORDER BY p.created_at DESC
+               LIMIT 50""",
+            (user["id"],),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
 @router.get("/admin/payments")
 def admin_list_payments(admin: dict = Depends(admin_only)) -> dict[str, Any]:
     with get_conn() as conn:

@@ -5,6 +5,7 @@ import { UserSummary } from "../types";
 
 interface ProfileViewProps {
   user: UserSummary;
+  initialTab?: "prefs" | "orders" | "notifications" | "privacy";
   onSignOut: () => void;
   onNotify: (msg: string) => void;
 }
@@ -41,8 +42,11 @@ const CONSENT_LABELS: Record<string, string> = {
   no_training_ack: "Acknowledge no biometric training without explicit opt-in",
 };
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ user, onSignOut, onNotify }) => {
-  const [tab, setTab] = useState<"prefs" | "orders" | "notifications" | "privacy">("prefs");
+export const ProfileView: React.FC<ProfileViewProps> = ({ user, initialTab = "prefs", onSignOut, onNotify }) => {
+  const [tab, setTab] = useState<"prefs" | "orders" | "notifications" | "privacy">(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [aesthetics, setAesthetics] = useState<string[]>([]);
   const [colours, setColours] = useState("Cream, Muted Olive, Charcoal");
   const [fabrics, setFabrics] = useState("Linen, Organic Cotton, Lyocell");

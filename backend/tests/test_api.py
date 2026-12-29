@@ -448,6 +448,16 @@ def test_coupons_recently_viewed_stock_analytics_and_payment_status():
     ps = client.get("/api/v1/payments/status")
     assert ps.status_code == 200 and ps.json()["live_payments_enabled"] is False
 
+    # Comma-separated category filtering (used by Clothing sidebar section)
+    cl = client.get("/api/v1/catalog/products?category=dresses,tops,bottoms,outerwear,ethnic,sports")
+    assert cl.status_code == 200 and cl.json()["total"] >= 10
+    assert all(p["category"] not in ("footwear", "accessories") for p in cl.json()["items"])
+
+    # User-scoped payment history requires auth and returns list
+    assert client.get("/api/v1/payments/my").status_code == 401
+    my_pay = client.get("/api/v1/payments/my", headers=ch)
+    assert my_pay.status_code == 200 and isinstance(my_pay.json()["items"], list)
+
 
 def test_razorpay_payments_security_and_webhooks(monkeypatch):
     monkeypatch.setenv("RAZORPAY_MODE", "test")
@@ -648,3 +658,52 @@ def test_staging_seeds_public_catalog_without_demo_users(monkeypatch):
         get_settings.cache_clear()
         if staging_db.exists():
             staging_db.unlink()
+
+
+def test_virtual_studio_capabilities_tryon_and_video_honesty():
+    caps = client.get("/api/v1/virtual-studio/capabilities")
+    assert caps.status_code == 200
+    body = caps.json()
+    assert "female" in body["tier_1_photorealistic_model"]["supports_gender"]
+    assert "runway_walk" in body["tier_1_photorealistic_model"]["views"]
+    assert "three_quarter" in body["tier_1_photorealistic_model"]["views"]
+    assert body["tier_3_image_to_video"]["available"] is False
+
+    # Consent gate enforced when user photo is passed
+    no_consent = client.post(
+        "/api/v1/virtual-studio/try-on",
+        json={
+            "product_id": "prod-linen-blazer-olive",
+            "user_photo_data_url": "data:image/png;base64,iVBORw0KGgo=",
+            "consent_granted": False,
+        },
+    )
+    assert no_consent.status_code == 403
+
+    # Unconfigured try-on test forces IMAGE_GEN_PROVIDER=none explicitly
+    with patch.dict(os.environ, {"IMAGE_GEN_PROVIDER": "none", "VTON_PROVIDER": "none"}):
+        get_settings.cache_clear()
+        try:
+            tryon = client.post(
+                "/api/v1/virtual-studio/try-on",
+                json={
+                    "product_id": "prod-linen-blazer-olive",
+                    "model_gender": "female",
+                    "body_type": "athletic",
+                    "pose": "runway_walk",
+                    "consent_granted": True,
+                },
+            )
+            assert tryon.status_code == 200
+            assert tryon.json()["ok"] is False
+            assert tryon.json()["image_url"] is None
+            assert tryon.json()["mode"] == "provider_unconfigured"
+        finally:
+            get_settings.cache_clear()
+
+    # Video generation requires consent and honestly reports unconfigured state
+    assert client.post("/api/v1/virtual-studio/generate-video", json={"consent_granted": False}).status_code == 403
+    vid = client.post("/api/v1/virtual-studio/generate-video", json={"consent_granted": True})
+    assert vid.status_code == 200
+    assert vid.json()["ok"] is False
+    assert vid.json()["video_url"] is None

@@ -46,14 +46,18 @@ class Settings(BaseSettings):
     embedding_provider: Literal["local", "gemini", "hashed_fallback"] = "hashed_fallback"
 
     # Image Gen / VTON / Avatar
-    # Image providers remain disconnected until explicitly configured.
-    image_gen_provider: str = "none"
+    # Default to zero-key free 'pollinations' (with automatic AI Horde fallback) so AI Stylist,
+    # Outfit Creator, and Virtual Studio return real photorealistic model images out of the box.
+    # Paid providers (gemini | huggingface | openai) activate only when their API keys are provided.
+    image_gen_provider: str = "pollinations"
     image_gen_api_key: str = ""
     image_gen_model: str = ""
     pollinations_api_key: str = ""
     hf_token: str = ""
     vton_provider: str = "none"
     vton_api_key: str = ""
+    video_gen_provider: str = "none"
+    video_gen_api_key: str = ""
     avatar_3d_provider: str = "parametric"
 
     # Notification Integrations
@@ -124,7 +128,8 @@ class Settings(BaseSettings):
             "redis": bool(self.redis_url),
             "gemini": bool(self.gemini_api_key),
             "image_gen": img_ready,
-            "vton": bool(self.vton_provider != "none" and self.vton_api_key),
+            "vton": bool(self.vton_provider != "none" and (self.vton_api_key or self.hf_token)),
+            "video_gen": bool(self.video_gen_provider != "none" and self.video_gen_api_key),
             "whatsapp": bool(self.whatsapp_access_token and self.whatsapp_phone_number_id),
             "gmail": bool(self.gmail_client_id and self.gmail_client_secret),
             "ms_graph": bool(self.ms_graph_client_id and self.ms_graph_client_secret),

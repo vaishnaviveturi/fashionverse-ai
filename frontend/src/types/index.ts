@@ -119,6 +119,9 @@ export interface SustainabilityReport {
   citations: SustainabilityCitation[];
 }
 
+export type AvatarBodyType = "petite" | "slim" | "athletic" | "average" | "curvy" | "plus_size" | "tall";
+export type AvatarAnimationMode = "walk" | "turn" | "pose" | "idle";
+
 export interface AvatarConfig {
   height_cm: number;
   shoulder_scale: number;
@@ -130,22 +133,36 @@ export interface AvatarConfig {
   outfit_bottom_hex: string;
   outfit_layer_hex: string;
   runway_walk: boolean;
+  model_gender?: "female" | "male";
+  body_type?: AvatarBodyType;
+  animation_mode?: AvatarAnimationMode;
+  auto_rotate?: boolean;
 }
 
 export type NavSection =
   | "home"
+  | "studio"
+  | "stylist"
+  | "creator"
+  | "fashion-twin"
+  | "try-on"
+  | "categories"
   | "women"
   | "men"
   | "kids"
-  | "new"
-  | "trending"
-  | "categories"
-  | "stylist"
-  | "creator"
-  | "studio"
+  | "clothing"
+  | "footwear"
+  | "accessories"
   | "sustainability"
   | "url-import"
+  | "new"
+  | "trending"
   | "wishlist"
   | "bag"
+  | "orders"
+  | "payments"
+  | "notifications"
   | "profile"
+  | "settings"
+  | "help"
   | "admin";

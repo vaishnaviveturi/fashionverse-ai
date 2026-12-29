@@ -147,8 +147,14 @@ def list_products(
         clauses.append("(title LIKE ? OR brand LIKE ? OR description LIKE ? OR materials_json LIKE ? OR styles_json LIKE ?)")
         params.extend([like, like, like, like, like])
     if category and category != "all":
-        clauses.append("category = ?")
-        params.append(category)
+        cat_list = [c.strip() for c in category.split(",") if c.strip()]
+        if len(cat_list) == 1:
+            clauses.append("category = ?")
+            params.append(cat_list[0])
+        elif cat_list:
+            placeholders = ",".join("?" for _ in cat_list)
+            clauses.append(f"category IN ({placeholders})")
+            params.extend(cat_list)
     if subcategory and subcategory != "all":
         clauses.append("subcategory = ?")
         params.append(subcategory)

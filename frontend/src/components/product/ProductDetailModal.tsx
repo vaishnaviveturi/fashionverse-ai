@@ -75,14 +75,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           <X className="w-4 h-4" />
         </button>
 
-        <div className="bg-ivory">
-          <EditorialImage
-            title={product.title}
-            category={product.category}
-            swatchHex={product.swatch_hex || "#6B705C"}
-            accentHex={product.accent_hex || "#E6E0D6"}
-            imageUrl={product.images?.[0]}
-          />
+        <div className="bg-ivory md:sticky md:top-0 md:self-start md:max-h-[82vh] overflow-hidden flex items-center justify-center">
+          <div className="w-full max-w-md md:max-w-none">
+            <EditorialImage
+              title={product.title}
+              category={product.category}
+              swatchHex={product.swatch_hex || "#6B705C"}
+              accentHex={product.accent_hex || "#E6E0D6"}
+              imageUrl={product.images?.[0]}
+            />
+          </div>
         </div>
 
         <div className="p-6 md:p-8 flex flex-col gap-4">

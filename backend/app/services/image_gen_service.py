@@ -139,9 +139,10 @@ def build_fashion_model_prompt(
         f"Wearing a complete cohesive {style} outfit for a {season} {occasion}: {garment_text}. "
         f"Color palette: {palette}. "
         f"{(', '.join(extras) + '. ') if extras else ''}"
-        f"Visible realistic face, natural facial expression, accurate hands, detailed fabric drape, woven texture, stitching, matching footwear fully visible. "
+        f"Real adult human fashion model with natural skin pores, realistic facial anatomy, natural hands and fingers, realistic hair, detailed fabric drape, woven texture, stitching, matching footwear fully visible. "
         f"Setting: {setting}. "
-        f"Shot on 50mm DSLR lens, crisp high-resolution fashion magazine photography, natural soft lighting, photorealistic, no text, no watermark, no mannequin, no wireframe."
+        f"Shot on 85mm full-frame DSLR camera, editorial Vogue/Harper's Bazaar fashion photography, natural soft lighting, lifelike photorealistic photograph. "
+        f"Strictly NO cartoon, NO anime, NO CGI, NO 3D render, NO Pixar, NO doll, NO toy, NO mannequin, NO robot, NO plastic skin, NO low-poly, NO illustration, NO wireframe, NO text, NO watermark."
     )
     return prompt
 
@@ -165,6 +166,12 @@ def _save_image_bytes(cache_id: str, data: bytes, content_type: str = "") -> tup
     filename = f"{cache_id}.{ext}"
     out_path = GENERATED_DIR / filename
     out_path.write_bytes(data)
+    # On serverless platforms (Vercel), /tmp is not shared across containers.
+    # Return an inline base64 data URI so the generated image ALWAYS renders without cross-instance 404s.
+    if os.environ.get("VERCEL"):
+        mime = "image/png" if ext == "png" else "image/webp" if ext == "webp" else "image/jpeg"
+        b64 = base64.b64encode(data).decode("ascii")
+        return filename, f"data:{mime};base64,{b64}"
     return filename, f"/api/v1/media/generated/{filename}"
 
 
@@ -174,16 +181,22 @@ def _find_cached(cache_id: str) -> tuple[str, str] | None:
     for ext in ("jpg", "png", "webp"):
         candidate = GENERATED_DIR / f"{cache_id}.{ext}"
         if candidate.exists() and candidate.stat().st_size > 2048:
+            if os.environ.get("VERCEL"):
+                mime = "image/png" if ext == "png" else "image/webp" if ext == "webp" else "image/jpeg"
+                b64 = base64.b64encode(candidate.read_bytes()).decode("ascii")
+                return candidate.name, f"data:{mime};base64,{b64}"
             return candidate.name, f"/api/v1/media/generated/{candidate.name}"
     return None
 
 
 def _compact_prompt(prompt: str, max_len: int = 340) -> str:
-    """Shorten overly verbose prompts cleanly for free endpoints that reject/throttle long URLs."""
+    """Shorten verbose prompts cleanly while preserving the photorealistic / anti-cartoon directive."""
     cleaned = re.sub(r"\s+", " ", prompt).strip()
     if len(cleaned) <= max_len:
         return cleaned
-    return cleaned[:max_len].rsplit(" ", 1)[0].rstrip(",;.")
+    anti_cartoon = " photorealistic DSLR fashion photo, real adult human, no cartoon, no 3d, no anime, no mannequin."
+    budget = max(80, max_len - len(anti_cartoon))
+    return cleaned[:budget].rsplit(" ", 1)[0].rstrip(",;.") + "." + anti_cartoon
 
 
 async def _generate_pollinations(prompt: str, seed: int) -> tuple[bytes, str, str]:
@@ -236,7 +249,7 @@ async def _generate_aihorde(prompt: str) -> tuple[bytes, str, str]:
     short_prompt = _compact_prompt(prompt, 420)
     submit_payload = {
         "prompt": (
-            f"{short_prompt} ### ugly, deformed face, bad hands, blurry, watermark, text, mannequin, wireframe"
+            f"{short_prompt} ### cartoon, anime, 3d render, cgi, pixar, doll, toy, plastic skin, low-poly, illustration, mannequin, robot, ugly, deformed face, bad hands, blurry, watermark, text, wireframe"
         ),
         "params": {
             "sampler_name": "k_euler_a",
@@ -395,11 +408,16 @@ async def generate_fashion_image(prompt: str, force_regenerate: bool = False) ->
                     else "Generated via Pollinations free tier (zero cost). Free tier applies a small watermark and ~1 req/45s IP limit."
                 )
             except Exception as poll_err:
-                # Automatic free zero-key fallback to AI Horde when Pollinations returns 503/402
-                img_bytes, ctype, used_label = await _generate_aihorde(prompt)
-                quality_note = (
-                    f"Pollinations was busy ({poll_err}); automatically generated via free AI Horde fallback ({used_label}, zero cost, no watermark)."
-                )
+                try:
+                    # Automatic free zero-key fallback to AI Horde when Pollinations returns 503/402
+                    img_bytes, ctype, used_label = await _generate_aihorde(prompt)
+                    quality_note = (
+                        f"Pollinations was busy ({poll_err}); automatically generated via free AI Horde fallback ({used_label}, zero cost, no watermark)."
+                    )
+                except Exception as horde_err:
+                    raise RuntimeError(
+                        f"Pollinations free image pool temporarily busy ({poll_err}); fallback unavailable ({horde_err}). Please retry in ~30s or configure HF_TOKEN / GEMINI_API_KEY."
+                    ) from horde_err
         elif provider == "aihorde":
             img_bytes, ctype, used_label = await _generate_aihorde(prompt)
             quality_note = f"Generated via free AI Horde ({used_label}, zero cost)."

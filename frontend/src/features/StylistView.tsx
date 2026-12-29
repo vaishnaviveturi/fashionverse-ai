@@ -54,15 +54,27 @@ export const StylistView: React.FC<StylistViewProps> = ({ onAddToBag, onAudit })
   const handleVisualize = async (outfit: OutfitSuggestion) => {
     setVisualizingKey(outfit.outfit_name);
     try {
+      const genders = outfit.pieces.map((p) => p.gender);
+      const inferredGender = genders.includes("women") ? "women" : genders.includes("men") ? "men" : "unisex";
+      const lowPrompt = `${outfit.outfit_name} ${input}`.toLowerCase();
+      const inferredOccasion = lowPrompt.includes("wedding")
+        ? "wedding"
+        : lowPrompt.includes("office") || lowPrompt.includes("interview") || lowPrompt.includes("formal")
+          ? "office"
+          : lowPrompt.includes("party")
+            ? "party"
+            : lowPrompt.includes("festival") || lowPrompt.includes("traditional")
+              ? "festival"
+              : "casual";
       const res = await apiFetch<{ ok: boolean; image_url: string | null; note: string; error?: string; cached?: boolean }>(
         "/creator/visualize",
         {
           method: "POST",
           body: JSON.stringify({
-            occasion: outfit.outfit_name.toLowerCase().includes("wedding") ? "wedding" : "casual",
-            style: "minimalist",
-            season: "summer",
-            gender: outfit.pieces[0]?.gender || "unisex",
+            occasion: inferredOccasion,
+            style: lowPrompt.includes("minimal") ? "minimalist" : lowPrompt.includes("street") ? "streetwear" : "indo-western",
+            season: lowPrompt.includes("winter") ? "winter" : lowPrompt.includes("monsoon") ? "monsoon" : "summer",
+            gender: inferredGender,
             colours: outfit.colour_palette,
             garment_descriptions: outfit.pieces.map((p) => `${p.title} (${p.colours.join("/")}, ${p.materials.join("/")})`),
             notes: input,

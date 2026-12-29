@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState } from "react";
-import { Leaf, ShieldCheck, Sparkles, User, Heart, ShoppingBag, Link2, Menu, X, Download, Home, Wand2, Box, Sun, Moon, ChevronDown, PanelLeftClose, PanelLeftOpen, Search, Shirt, Package, Settings2 } from "lucide-react";
+import { Leaf, ShieldCheck, Sparkles, User, Heart, ShoppingBag, Link2, Menu, X, Download, Home, Wand2, Box, Sun, Moon, ChevronDown, PanelLeftClose, PanelLeftOpen, Search, Shirt, Package, Settings2, CreditCard, Bell, HelpCircle, LogOut, Camera, Footprints, Gem } from "lucide-react";
 import { useTheme } from "./contexts/ThemeContext";
 import { AnimatePresence, motion } from "framer-motion";
 import { AvatarConfig, NavSection, Product, SustainabilityReport, UserSummary } from "./types";
@@ -12,6 +12,7 @@ import { URLImportView } from "./features/URLImportView";
 import { SustainabilityModal } from "./features/SustainabilityModal";
 import { AdminView } from "./features/AdminView";
 import { ProfileView } from "./features/ProfileView";
+import { HelpSupportView, PaymentsView, SettingsView } from "./features/AccountSections";
 import { CompareDrawer } from "./features/CompareDrawer";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { ProductDetailModal } from "./components/product/ProductDetailModal";
@@ -61,63 +62,68 @@ declare global {
   }
 }
 
-const NAV_ITEMS: { id: NavSection; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "women", label: "Women" },
-  { id: "men", label: "Men" },
-  { id: "kids", label: "Kids" },
-  { id: "new", label: "New Arrivals" },
-  { id: "trending", label: "Trending" },
-  { id: "categories", label: "Categories" },
-  { id: "stylist", label: "AI Stylist" },
-  { id: "creator", label: "Create an Outfit" },
-  { id: "studio", label: "Virtual Studio" },
-  { id: "sustainability", label: "Sustainable Fashion" },
-  { id: "url-import", label: "Paste URL" },
-];
-
 const NAV_GROUPS: { id: string; label: string; icon: typeof Home; items: NavSection[] }[] = [
-  { id: "discover", label: "Discover", icon: Search, items: ["home", "women", "men", "kids", "new", "trending", "categories"] },
-  { id: "experiences", label: "Style Experiences", icon: Sparkles, items: ["stylist", "creator", "studio", "sustainability", "url-import"] },
-  { id: "account", label: "Your Account", icon: User, items: ["wishlist", "bag", "profile"] },
+  { id: "experiences", label: "AI Studio & Style", icon: Sparkles, items: ["home", "studio", "stylist", "creator", "fashion-twin", "try-on", "url-import"] },
+  { id: "discover", label: "Explore Fashion", icon: Search, items: ["categories", "women", "men", "kids", "clothing", "footwear", "accessories", "sustainability"] },
+  { id: "account", label: "Account & Orders", icon: User, items: ["wishlist", "bag", "orders", "payments", "notifications", "profile", "settings", "help"] },
   { id: "management", label: "Management", icon: Settings2, items: ["admin"] },
 ];
 
 const NAV_LABELS: Record<NavSection, string> = {
   home: "Home",
+  studio: "AI Fashion Studio",
+  stylist: "AI Styling Assistant",
+  creator: "Create Your Outfit",
+  "fashion-twin": "3D Fashion Twin",
+  "try-on": "Virtual Try-On",
+  categories: "Explore Fashion",
   women: "Women",
   men: "Men",
   kids: "Kids",
-  new: "New Arrivals",
-  trending: "Trending",
-  categories: "Categories",
-  stylist: "AI Stylist",
-  creator: "Create an Outfit",
-  studio: "Virtual Studio",
+  clothing: "Clothing",
+  footwear: "Footwear",
+  accessories: "Accessories",
   sustainability: "Sustainable Fashion",
   "url-import": "Paste URL",
+  new: "New Arrivals",
+  trending: "Trending",
   wishlist: "Wishlist",
-  bag: "Shopping Bag",
-  profile: "Account & Settings",
+  bag: "Shopping Cart",
+  orders: "Orders",
+  payments: "Payments",
+  notifications: "Notifications",
+  profile: "My Profile",
+  settings: "Settings",
+  help: "Help & Support",
   admin: "Admin Console",
 };
 
 const NAV_ICONS: Record<NavSection, typeof Home> = {
   home: Home,
+  studio: Sparkles,
+  stylist: Sparkles,
+  creator: Wand2,
+  "fashion-twin": Box,
+  "try-on": Camera,
+  categories: Search,
   women: Shirt,
   men: Shirt,
   kids: Shirt,
-  new: Sparkles,
-  trending: Sparkles,
-  categories: Package,
-  stylist: Sparkles,
-  creator: Wand2,
-  studio: Box,
+  clothing: Shirt,
+  footwear: Footprints,
+  accessories: Gem,
   sustainability: Leaf,
   "url-import": Link2,
+  new: Sparkles,
+  trending: Sparkles,
   wishlist: Heart,
   bag: ShoppingBag,
+  orders: Package,
+  payments: CreditCard,
+  notifications: Bell,
   profile: User,
+  settings: Settings2,
+  help: HelpCircle,
   admin: ShieldCheck,
 };
 
@@ -195,7 +201,10 @@ export default function App() {
     if (section === "kids") params.set("gender", kidsGroup);
     if (section === "new") params.set("new_arrival", "true");
     if (section === "trending") params.set("trending", "true");
-    if (selectedCat !== "all") params.set("category", selectedCat);
+    if (section === "clothing") params.set("category", "dresses,tops,bottoms,outerwear,ethnic,sports");
+    else if (section === "footwear") params.set("category", "footwear");
+    else if (section === "accessories") params.set("category", "accessories");
+    else if (selectedCat !== "all") params.set("category", selectedCat);
     if (selectedBrand !== "all") params.set("brand", selectedBrand);
     if (selectedOccasion !== "all") params.set("occasion", selectedOccasion);
     if (selectedMaterial !== "all") params.set("material", selectedMaterial);
@@ -251,17 +260,21 @@ export default function App() {
       notify("Sign in to add items to your shopping bag.");
       return;
     }
-    await apiFetch("/cart", {
-      method: "POST",
-      body: JSON.stringify({
-        product_id: product.id,
-        selected_size: chosenSize || product.sizes[0] || "M",
-        quantity: 1,
-      }),
-    });
-    const ct = await apiFetch<{ items: CartEntry[]; subtotal_inr: number }>("/cart");
-    setBag(ct);
-    notify(`Added "${product.title}" to bag.`);
+    try {
+      await apiFetch("/cart", {
+        method: "POST",
+        body: JSON.stringify({
+          product_id: product.id,
+          selected_size: chosenSize || product.sizes[0] || "M",
+          quantity: 1,
+        }),
+      });
+      const ct = await apiFetch<{ items: CartEntry[]; subtotal_inr: number }>("/cart");
+      setBag(ct);
+      notify(`Added "${product.title}" to bag.`);
+    } catch (err) {
+      notify((err as Error).message);
+    }
   };
 
   const handleToggleWishlist = async (product: Product) => {
@@ -299,7 +312,7 @@ export default function App() {
       runway_walk: true,
     }));
     setSection("studio");
-    notify(`Loaded "${product.title}" inside 3D Runway Studio.`);
+    notify(`Loaded "${product.title}" inside Photorealistic Model Studio.`);
   };
 
   const handleToggleCompare = (product: Product) => {
@@ -430,7 +443,17 @@ export default function App() {
     }
   };
 
-  const isCatalogView = ["home", "women", "men", "kids", "new", "trending", "categories", "sustainability"].includes(section);
+  const isCatalogView = ["home", "women", "men", "kids", "clothing", "footwear", "accessories", "new", "trending", "categories", "sustainability"].includes(section);
+  const [profileTab, setProfileTab] = useState<"prefs" | "orders" | "notifications" | "privacy">("prefs");
+  const signOutUser = () => {
+    setToken(null);
+    setUser(null);
+    setWishlist([]);
+    setBag({ items: [], subtotal_inr: 0 });
+    setRecentlyViewed([]);
+    setSection("home");
+    notify("Signed out.");
+  };
   const savedIds = new Set(wishlist.map((w) => w.id));
   const canManage = user?.role === "admin" || user?.role === "super_admin";
   const visibleNavGroups = NAV_GROUPS.filter((group) => group.id !== "management" || canManage);
@@ -450,14 +473,29 @@ export default function App() {
       {/* Top Bar */}
       <header className="sticky top-0 z-40 fv-glass border-b border-stone">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <button onClick={() => setSection("home")} className="text-left">
-            <span className="font-display text-2xl tracking-[0.06em] block leading-none">
-              FASHIONVERSE <span className="text-olive">AI</span>
-            </span>
-            <span className="text-[9px] uppercase tracking-[0.22em] text-charcoal/55 hidden sm:block">
-              Shop · Create · Visualize · Understand
-            </span>
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              aria-label={navCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={navCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setNavCollapsed((value) => {
+                const next = !value;
+                localStorage.setItem("fv_nav_collapsed", next ? "1" : "0");
+                return next;
+              })}
+              className="hidden lg:inline-flex p-2 border border-stone bg-surface hover:border-olive transition-colors"
+            >
+              {navCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
+            <button onClick={() => setSection("home")} className="text-left">
+              <span className="font-display text-2xl tracking-[0.06em] block leading-none">
+                FASHIONVERSE <span className="text-olive">AI</span>
+              </span>
+              <span className="text-[9px] uppercase tracking-[0.22em] text-charcoal/55 hidden sm:block">
+                Shop · Create · Visualize · Understand
+              </span>
+            </button>
+          </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
             <button
@@ -641,9 +679,18 @@ export default function App() {
             })}
           </nav>
           {!navCollapsed && (
-            <div className="border-t border-stone p-3">
+            <div className="border-t border-stone p-3 space-y-2">
               {user ? (
-                <p className="truncate text-[10px] uppercase tracking-[0.1em] text-charcoal/55">Signed in · {user.role.replace("_", " ")}</p>
+                <>
+                  <p className="truncate text-[10px] uppercase tracking-[0.1em] text-charcoal/55">Signed in · {user.role.replace("_", " ")}</p>
+                  <button
+                    type="button"
+                    onClick={signOutUser}
+                    className="btn-secondary w-full !py-2"
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> Logout
+                  </button>
+                </>
               ) : (
                 <button type="button" onClick={() => setAuthOpen(true)} className="btn-secondary w-full !py-2">Sign in to save</button>
               )}
@@ -696,10 +743,33 @@ export default function App() {
                   <div className="bg-ivory border border-stone p-6 flex flex-col justify-between aspect-[4/5]">
                     <span className="text-[10px] uppercase tracking-[0.18em] text-olive-dark">Three.js</span>
                     <div>
-                      <p className="font-display text-2xl leading-tight">3D Runway Studio</p>
-                      <p className="text-[11px] text-charcoal/65 mt-1">Parametric avatar with walk cycle & 360° orbit.</p>
+                      <p className="font-display text-2xl leading-tight">AI Model Studio</p>
+                      <p className="text-[11px] text-charcoal/65 mt-1">Photorealistic adult human models in your outfit.</p>
                     </div>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {section === "home" && user && (
+              <div className="mb-8 fv-layer-panel p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-olive-dark">Welcome back</p>
+                  <p className="font-display text-2xl">{user.full_name}</p>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button type="button" onClick={() => setSection("wishlist")} className="px-3 py-1.5 border border-stone bg-surface hover:border-olive">
+                    Wishlist: <strong>{wishlist.length}</strong>
+                  </button>
+                  <button type="button" onClick={() => setSection("bag")} className="px-3 py-1.5 border border-stone bg-surface hover:border-olive">
+                    Cart: <strong>{bag.items.length}</strong>
+                  </button>
+                  <button type="button" onClick={() => { setProfileTab("orders"); setSection("orders"); }} className="px-3 py-1.5 border border-stone bg-surface hover:border-olive">
+                    Orders & Tracking
+                  </button>
+                  <button type="button" onClick={() => setSection("creator")} className="btn-primary !py-1.5 !px-3">
+                    Create Outfit
+                  </button>
                 </div>
               </div>
             )}
@@ -854,18 +924,26 @@ export default function App() {
               )
             )}
 
-            {section === "studio" && (
-              <ErrorBoundary fallbackTitle="3D Runway Studio could not initialize">
+            {(section === "studio" || section === "fashion-twin" || section === "try-on") && (
+              <ErrorBoundary fallbackTitle="AI Fashion Studio could not initialize">
                 <Suspense
                   fallback={
                     <div className="editorial-card p-16 text-center text-sm text-charcoal/65">
-                      Loading interactive 3D Runway Studio…
+                      Loading AI Fashion Studio…
                     </div>
                   }
                 >
                   <StudioView
                     config={avatarConfig}
                     selectedProduct={studioProduct}
+                    initialFocus={
+                      section === "fashion-twin"
+                        ? "twin"
+                        : section === "try-on"
+                          ? "try-on"
+                          : "model"
+                    }
+                    onAddToBag={(prod) => void handleAddToBag(prod)}
                     onChange={setAvatarConfig}
                     onSave={
                       user
@@ -873,7 +951,7 @@ export default function App() {
                             void apiFetch("/virtual-studio/avatar", {
                               method: "PUT",
                               body: JSON.stringify(avatarConfig),
-                            }).then(() => notify("Avatar configuration saved."));
+                            }).then(() => notify("Model preferences saved."));
                           }
                         : undefined
                     }
@@ -998,28 +1076,49 @@ export default function App() {
               </section>
             )}
 
-            {section === "profile" && (
+            {(section === "profile" || section === "orders" || section === "notifications") && (
               user ? (
                 <ProfileView
                   user={user}
+                  initialTab={
+                    section === "orders"
+                      ? "orders"
+                      : section === "notifications"
+                        ? "notifications"
+                        : profileTab
+                  }
                   onNotify={notify}
-                  onSignOut={() => {
-                    setToken(null);
-                    setUser(null);
-                    setWishlist([]);
-                    setBag({ items: [], subtotal_inr: 0 });
-                    setSection("home");
-                    notify("Signed out.");
-                  }}
+                  onSignOut={signOutUser}
                 />
               ) : (
                 <section className="editorial-card p-8 max-w-md space-y-3">
-                  <h2 className="font-display text-4xl">Profile & Privacy</h2>
+                  <h2 className="font-display text-4xl capitalize">{section === "profile" ? "Profile & Privacy" : section}</h2>
                   <p className="text-sm text-charcoal/70">Sign in to manage your fashion profile, optional body measurements, orders, notifications, and privacy consents.</p>
                   <button onClick={() => setAuthOpen(true)} className="btn-primary">Sign In</button>
                 </section>
               )
             )}
+
+            {section === "payments" && (
+              <PaymentsView user={user} onSignIn={() => setAuthOpen(true)} />
+            )}
+
+            {section === "settings" && (
+              <SettingsView
+                navCollapsed={navCollapsed}
+                onToggleSidebar={() => setNavCollapsed((value) => {
+                  const next = !value;
+                  localStorage.setItem("fv_nav_collapsed", next ? "1" : "0");
+                  return next;
+                })}
+                onOpenProfile={() => { setProfileTab("prefs"); setSection("profile"); }}
+                onOpenPrivacy={() => { setProfileTab("privacy"); setSection("profile"); }}
+                user={user}
+                onSignIn={() => setAuthOpen(true)}
+              />
+            )}
+
+            {section === "help" && <HelpSupportView />}
 
             {section === "admin" && <AdminView />}
           </motion.div>
