@@ -123,7 +123,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
         <div className="space-y-4">
           {/* Active selected outfit card */}
           {selectedProduct ? (
-            <div className="editorial-card p-4 space-y-3 border-olive">
+            <div className="fv-layer-panel p-4 space-y-3 border-olive">
               <p className="text-[10px] uppercase tracking-[0.16em] text-olive-dark flex items-center gap-1.5 font-medium">
                 <Sparkles className="w-3.5 h-3.5" /> Selected Outfit Palette
               </p>
@@ -151,12 +151,12 @@ export const StudioView: React.FC<StudioViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="editorial-card p-4 text-xs text-charcoal/65">
+            <div className="fv-neumorphic-inset p-4 text-xs text-charcoal/65">
               Tap <strong>3D</strong> on any product card to load its photo and apply its colour palette to the runway.
             </div>
           )}
 
-          <div className="editorial-card p-5 space-y-4">
+          <div className="fv-layer-panel p-5 space-y-4">
             <h3 className="font-display text-2xl">Customize Twin</h3>
             <label className="block text-xs">
               Height Scale: {config.height_cm} cm

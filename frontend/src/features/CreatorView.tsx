@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { AlertCircle, RefreshCw, Sparkles, User, Wand2 } from "lucide-react";
-import { apiFetch, formatINR, resolveMediaUrl } from "../lib/api";
+import React, { useEffect, useState } from "react";
+import { AlertCircle, History, RefreshCw, Sparkles, User, Wand2 } from "lucide-react";
+import { apiFetch, formatINR, getToken, resolveMediaUrl } from "../lib/api";
 import { GeneratedOutfitConcept, PersonaSpec, Product } from "../types";
 
 interface CreatorViewProps {
@@ -27,8 +27,23 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
   });
   const [iteration, setIteration] = useState("");
   const [concept, setConcept] = useState<GeneratedOutfitConcept | null>(null);
+  const [savedOutfits, setSavedOutfits] = useState<GeneratedOutfitConcept[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadHistory = async () => {
+    if (!getToken()) return;
+    try {
+      const res = await apiFetch<{ items: GeneratedOutfitConcept[] }>("/creator/history");
+      setSavedOutfits(res.items || []);
+    } catch {
+      // ignore unauthenticated or empty history
+    }
+  };
+
+  useEffect(() => {
+    void loadHistory();
+  }, []);
 
   const handleGenerate = async (forceRegenerate = false) => {
     setLoading(true);
@@ -50,6 +65,7 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
         }),
       });
       setConcept(res);
+      void loadHistory();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -96,7 +112,7 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
 
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Controls Column */}
-        <div className="lg:col-span-4 editorial-card p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-4 fv-layer-panel p-5 sm:p-6 space-y-4">
           <h3 className="font-display text-2xl">Outfit Request</h3>
           <label className="block text-xs uppercase tracking-[0.14em] text-charcoal/70">
             Custom Request (Exact Look)
@@ -269,7 +285,7 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
         {/* Result Column */}
         <div className="lg:col-span-8 space-y-6">
           {!concept ? (
-            <div className="editorial-card p-10 sm:p-14 text-center text-charcoal/60">
+            <div className="fv-neumorphic p-10 sm:p-14 text-center text-charcoal/60">
               <Sparkles className="w-8 h-8 mx-auto text-olive mb-3" />
               <p className="font-display text-2xl text-charcoal">Your Full-Body Fashion Preview Awaits</p>
               <p className="text-sm mt-1 max-w-md mx-auto">
@@ -277,7 +293,7 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
               </p>
             </div>
           ) : (
-            <div className="editorial-card p-5 sm:p-6 space-y-6">
+            <div className="fv-layer-panel p-5 sm:p-6 space-y-6">
               <div className="grid md:grid-cols-12 gap-5 border-b border-stone pb-5">
                 {/* Full-body generated model image */}
                 <div className="md:col-span-5 space-y-2">
@@ -405,6 +421,40 @@ export const CreatorView: React.FC<CreatorViewProps> = ({ onAddToBag, onAudit })
                     Refine & Update
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {savedOutfits.length > 0 && (
+            <div className="fv-neumorphic p-5 space-y-3">
+              <p className="text-xs uppercase tracking-[0.16em] text-olive-dark flex items-center gap-1.5 font-medium">
+                <History className="w-3.5 h-3.5" /> Your Saved AI Outfits ({savedOutfits.length})
+              </p>
+              <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {savedOutfits.slice(0, 6).map((item) => {
+                  const thumb = resolveMediaUrl(item.concept_image_url);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setConcept(item)}
+                      className="text-left border border-stone bg-surface/80 p-2.5 hover:border-olive transition-colors flex gap-2.5 items-center"
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt={item.title} className="w-12 h-16 object-cover object-top border border-stone shrink-0" />
+                      ) : (
+                        <div className="w-12 h-16 fv-neumorphic-inset flex items-center justify-center shrink-0">
+                          <Sparkles className="w-4 h-4 text-olive/60" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{item.title}</p>
+                        <p className="text-[10px] text-charcoal/60 capitalize mt-0.5">{item.occasion} · {item.style}</p>
+                        <p className="text-[10px] text-olive-dark mt-0.5">{formatINR(item.estimated_budget_inr)}</p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

@@ -17,7 +17,5 @@ def health_check() -> HealthStatus:
         environment=settings.app_env,
         database_mode=settings.database_mode,
         integrations=settings.integration_status,
-        unresolved_requirements=[
-            "Term 'morphisms' requires user clarification before designing any related subsystem."
-        ],
+        unresolved_requirements=[],
     )

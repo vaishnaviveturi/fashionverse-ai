@@ -3,48 +3,23 @@
 **Updated:** 2026-12-29  
 **Project root:** `C:\Users\vaish\OneDrive\Desktop\FASHIONVERSE-AI`  
 **Original backup (untouched):** `C:\Users\vaish\OneDrive\Desktop\FSI Project`  
-**Checkpoint:** `.checkpoints/FASHIONVERSE_AI_pre_stage1_2026-12-29.zip` (excluded from Git via `.gitignore`)
+**GitHub repository:** https://github.com/vaishnaviveturi/fashionverse-ai  
+**Vercel production URL:** https://fashionverse-ai.vercel.app (project `prj_nkRdSkBNoGdycuo6TO7dXTSeMZnp`)  
+**Requirements matrix:** [REQUIREMENTS_COMPLIANCE.md](REQUIREMENTS_COMPLIANCE.md)
 
-## Current Verified State
+## Verified Baseline (Latest Pass)
 
-- **Frontend production build:** `tsc -b && vite build` passed with **0 TypeScript errors** (`dist/index.html` `1.42 kB`, `index.css` `32.66 kB`, `index.js` `392.88 kB` / gzip `116.31 kB`, lazy `StudioView` `976.78 kB` / gzip `269.51 kB`).
-- **Backend automated tests:** `python -m pytest -v` passed **17 / 17** (`11.73s`) against an isolated SQLite test DB (`fashionverse_test.db`), covering health, catalog/gender separation, SSRF blocking, JSON-LD extraction, auth/RBAC, password recovery, Fernet-encrypted API key management, sample-stock purchase protection, address CRUD, coupons, recently viewed, admin analytics, Razorpay test-mode payment creation/idempotency/stock reservation/HMAC webhook verification/tamper rejection, CRAG RAG evaluation, and consent-gated notification dry-run adapters.
-- **Branding preserved:** Original Cream (`#FAF7F2`) / White / Charcoal (`#1E1E1C`) / Muted Olive (`#6B705C`) palette plus Light/Dark editorial theme and typography intact.
-- **Starta-inspired layered UI & navigation:** Collapsible/expandable left side-toggle `<aside>` with nested `NAV_GROUPS`, active pill highlighting (`.fv-pill-active`), persisted collapsed state (`localStorage`), mobile drawer, and `.fv-glass` / `.fv-layer-panel` layered surfaces.
+- **Backend tests:** `python -m pytest -v` → **18 / 18 passed** (`5.91s`), including new regression test `test_staging_seeds_public_catalog_without_demo_users`.
+- **Frontend production build:** `tsc -b && vite build` → **0 errors** (`index.css` `33.75 kB`, `index.js` `396.50 kB` / gzip `117.14 kB`, lazy `StudioView` `976.78 kB`).
+- **RAG evaluation:** `Hit@3: 14/14 (1.00)`, `MRR: 1.00`.
+- **Critical production bug found & fixed:** Live Vercel (`APP_ENV=staging`) originally returned `items: [], total: 0` for catalog queries because sample products/brands/RAG sources were gated to `development` only. Fixed in `backend/app/db/database.py` so public `sample_seed` catalog, brands, and RAG sources seed in `staging` too (with `stock_qty = 0` strictly enforced and **zero** default dev passwords exposed in staging/production).
+- **Morphisms resolved (Section 5.4):** Added `.fv-neumorphic` and `.fv-neumorphic-inset` utilities alongside `.fv-glass`, `.fv-layer-panel`, and `.fv-pill-active` (Light & Dark modes), applied across `CreatorView.tsx` and `StudioView.tsx`, and cleared `unresolved_requirements` in `/api/v1/health`.
+- **AI Creator history:** Wired `GET /creator/history` into `CreatorView.tsx` so signed-in users can view and reload saved AI outfits.
 
-## Stage 1 — Implementation
+## Remaining External Dependencies / Honest Limitations
 
-| Workstream | Status | Evidence / Notes |
-|---|---|---|
-| Preserve existing FashionVerse UI & Starta-inspired layered sidebar | **Done** | Collapsible sidebar, nested nav groups, glass/layered CSS utilities, Light/Dark modes, mobile drawer. |
-| Production-safe config, auth, RBAC, Fernet secrets, rate limits | **Done** | `JWT_SECRET` required in production; `INTEGRATION_ENCRYPTION_KEY` (Fernet) required before storing/reading admin API keys; role enforcement on backend. |
-| Persistent local SQLite DB & idempotent migrations | **Done (Supabase adapter pending)** | Tables: `users`, `user_preferences`, `addresses`, `categories`, `subcategories`, `products`, `product_variants`, `inventory_movements`, `wishlist`, `cart_items`, `recently_viewed_products`, `orders`, `order_items`, `payments`, `payment_webhook_events`, `payment_refunds`, `coupons`, `returns`, `reviews`, `generated_outfits`, `background_jobs`, `rag_sources`, `rag_chunks`, `sustainability_reports`, `integration_configs`, `audit_logs`, `notifications`. |
-| Customer commerce (wishlist, cart qty, coupons, recently viewed, addresses, cancel/return) | **Done** | Sample seed items (`is_sample_data=1`) are strictly blocked from cart/purchase (`409`); legacy fake checkout disabled (`410 Gone`). |
-| Razorpay test-mode integration | **Implemented; live verification blocked on test creds** | Server-side order creation, idempotency, atomic stock reservation/release (`BEGIN IMMEDIATE`), callback HMAC plus provider-state verification, signed/deduplicated webhooks, payment-failure handling, coupon application, and admin refund endpoint. Live mode is locked; returns `503` honestly until Razorpay test keys are set. |
-| AI Stylist, Outfit Creator, recommendations & CRAG RAG | **Done (free-tier image caveat)** | Persona-based outfit creator, async `/jobs/outfit` (auth required), Adaptive/Hybrid/Corrective RAG (`crag_graph.py`), feedback-weighted ranker with `score_breakdown`. External image generation now defaults to disconnected; no external image provider is claimed as active. |
-| 3D Studio & Virtual Try-On | **Done (asset caveat)** | Real rigged GLB assets (`human_model.glb` / `xbot.glb` walk-cycle rig) lazy-loaded; NOT dynamic 2D-garment-to-3D cloth physics. VTON API remains disabled. |
-| Admin Dashboard | **Done** | Overview, products, stock adjustment (blocks sample items), orders + status updates, payments/refunds, coupons, categories/subcategories, users/roles, Fernet API/plugin manager, extractions, jobs, analytics, audit logs. |
-| External Notifications (WhatsApp, Gmail, Outlook, Telegram) | **Implemented; blocked on credentials** | Consent-gated adapters run honest `dry_run` until official API keys are configured. |
-
-## Stage 2 — Verification & Release
-
-| Workstream | Status | Notes |
-|---|---|---|
-| Backend pytest suite | **Passed (17/17)** | Executed `2026-12-29` in `backend/`. |
-| Frontend TypeScript + Vite build | **Passed (0 errors)** | Executed `2026-12-29` in `frontend/`. |
-| Razorpay live sandbox checkout & webhook test | **Blocked on credentials** | Provider paths are unit-tested with mocked HTTP; no external transaction has been attempted. Requires `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` for actual sandbox verification. |
-| Playwright E2E suite | **Not installed locally** | `@playwright/test` is not present in `frontend/package.json`. |
-| Load testing (1,000 CCU) | **Not verified** | `k6` is not installed locally; do not claim 1,000 CCU support until measured. |
-| GitHub push | **Waiting on GitHub reconnect** | Repo created: `https://github.com/vaishnaviveturi/fashionverse-ai` (README only). Reconnect GitHub plugin in Plugins Manager to push code. |
-| Cloud deployment & public HTTPS URL | **Waiting on Vercel / Render sign-in** | `frontend/vercel.json`, `backend/Dockerfile`, `render.yaml` are ready; no public deployment exists yet. |
-
-## Remaining Honest Blockers / External Inputs Needed
-
-1. **GitHub plugin sign-in** to push the clean project files to `https://github.com/vaishnaviveturi/fashionverse-ai`.
-2. **Vercel plugin sign-in** (and Render/Cloud Run account) to deploy frontend + backend and verify a live HTTPS URL.
-3. **Optional provider credentials** (none committed): `INTEGRATION_ENCRYPTION_KEY`, `JWT_SECRET` (prod), `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` (test mode), `GEMINI_API_KEY`, `SUPABASE_*`, `REDIS_URL`, `HF_TOKEN`, `WHATSAPP_*`, `GMAIL_*`, `MS_GRAPH_*`, `TELEGRAM_BOT_TOKEN`.
-4. **Local demo accounts (dev SQLite only):**
-   - Customer: `demo@fashionverse.app` / `Style@12345`
-   - Admin: `admin@fashionverse.app` / `Admin@12345`
-   - Super Admin: `superadmin@fashionverse.app` / `SuperAdmin@12345`
-5. **`"morphisms"` architecture requirement:** Remains explicitly unresolved awaiting user clarification.
+- **Live database persistence:** Vercel runs ephemeral SQLite in `/tmp/fashionverse_staging.db` (resets on cold start) until `DATABASE_MODE=supabase` Postgres/pgvector adapter is implemented and connected.
+- **Payments:** Razorpay test-mode flow is unit-tested with mocked HTTP (`ALLOW_LIVE_PAYMENTS=false`). Live sandbox calls return `503` until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set.
+- **AI image gen & VTON:** Free Pollinations/AI Horde image generation is rate-limited/watermarked; `VTON_PROVIDER=none`; 3D Studio uses real rigged GLBs (`human_model.glb`, `xbot.glb`), not dynamic 2D-to-3D cloth physics.
+- **Notifications:** WhatsApp, Gmail, Outlook, Telegram run honest consent-gated `dry_run` until credentials are configured.
+- **Tooling gaps:** `k6` (1,000 CCU unverified) and `@playwright/test` are not installed locally.

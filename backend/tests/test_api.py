@@ -50,7 +50,8 @@ def test_health():
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "healthy"
-    assert any("morphisms" in item for item in body["unresolved_requirements"])
+    assert isinstance(body["unresolved_requirements"], list)
+    assert body["unresolved_requirements"] == []
 
 
 def test_catalog_and_filters():
@@ -617,3 +618,33 @@ def test_razorpay_payments_security_and_webhooks(monkeypatch):
         monkeypatch.delenv("RAZORPAY_KEY_SECRET", raising=False)
         monkeypatch.delenv("RAZORPAY_WEBHOOK_SECRET", raising=False)
         get_settings.cache_clear()
+
+
+def test_staging_seeds_public_catalog_without_demo_users(monkeypatch):
+    staging_db = Path(tempfile.gettempdir()) / "fashionverse_staging_test.db"
+    if staging_db.exists():
+        staging_db.unlink()
+    orig_db = os.environ.get("SQLITE_PATH")
+    orig_env = os.environ.get("APP_ENV")
+    try:
+        monkeypatch.setenv("SQLITE_PATH", str(staging_db))
+        monkeypatch.setenv("APP_ENV", "staging")
+        get_settings.cache_clear()
+        init_db()
+        with get_conn() as conn:
+            prod_count = conn.execute("SELECT COUNT(*) FROM products WHERE is_sample_data = 1").fetchone()[0]
+            nonzero_stock = conn.execute("SELECT COUNT(*) FROM products WHERE is_sample_data = 1 AND stock_qty != 0").fetchone()[0]
+            rag_count = conn.execute("SELECT COUNT(*) FROM rag_sources").fetchone()[0]
+            user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        assert prod_count >= 16
+        assert nonzero_stock == 0
+        assert rag_count >= 4
+        assert user_count == 0
+    finally:
+        if orig_db is not None:
+            monkeypatch.setenv("SQLITE_PATH", orig_db)
+        if orig_env is not None:
+            monkeypatch.setenv("APP_ENV", orig_env)
+        get_settings.cache_clear()
+        if staging_db.exists():
+            staging_db.unlink()

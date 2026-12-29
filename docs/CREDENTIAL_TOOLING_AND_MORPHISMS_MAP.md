@@ -53,15 +53,10 @@
 
 ---
 
-## 4. Candidate Mapping for `"morphisms"` (Awaiting Confirmation)
+## 4. `"morphisms"` Requirement — Resolved (Master Prompt Section 5.4)
 
-Because `"morphisms"` was not defined in the prompt, it is **never silently replaced with microservices**. Here are the four concrete meanings it could map to in **FASHIONVERSE AI**, alongside what already exists vs. what would be added once you confirm:
+Clarified by user in Master Prompt Section 5.4: **UI/Visual Morphisms** — Glassmorphism, Neumorphism, Layered UI, Depth, Transparency, Floating surfaces, Shadows, and Interactive panels (preserving FashionVerse AI's Cream/Charcoal/Olive palette and Light/Dark modes).
 
-| Interpretation | Meaning in This Project | Already Built in Code | Gap / Next Step If Selected |
-|---|---|---|---|
-| **A. UI / Visual Morphisms** | Layered glassmorphism, neumorphic depth, and morphing view/modal transitions (Starta-inspired UI) | `.fv-glass`, `.fv-layer-panel`, `.fv-pill-active`, Light/Dark palette, collapsible sidebar | Add richer CSS layout-morph animations (`view-transition` / card-to-modal morphs) |
-| **B. Schema / Data Morphisms** | Typed structure-preserving transformations across layers (HTML → JSON-LD → `CanonicalProduct` v1.0.0 → DB Row → API DTO → RAG Chunk) | `app/schemas/product.py`, `extraction_service.py`, `serialize_product()` | Add formal morphism registry doc & bidirectional contract tests |
-| **C. 3D Body / Garment Morphisms** | Parametric avatar morph targets (shape keys blending height, waist, chest, hips, pose, and garment fit) | Parametric `avatars` table + rigged `human_model.glb` / `xbot.glb` | Replace/augment GLB with morph-target-enabled avatar + measurement sliders |
-| **D. Functional / Pipeline Morphisms** | Composable pure transformation stages in AI Stylist, CRAG retrieval, and feedback-weighted ranking | `crag_graph.py` router/retrieve/grade/abstain graph, `recommendation_service.py` breakdown | Document pipeline stage signatures as explicit typed morphisms |
-
-**Next step:** Tell me which letter(s) (**A, B, C, D**, or a custom definition) you meant by `"morphisms"`, and I will implement and label only that exact scope.
+- **Implemented classes in `frontend/src/index.css`:** `.fv-glass`, `.fv-layer-panel`, `.fv-neumorphic`, `.fv-neumorphic-inset`, `.fv-pill-active`, `.fv-bubble`.
+- **Applied in:** `App.tsx` (collapsible sidebar, header, layered panels), `CreatorView.tsx` (controls, preview & saved outfits), `StudioView.tsx` (3D Twin panels & active palette card).
+- **Removed** the unresolved clarification notice from `/api/v1/health`.

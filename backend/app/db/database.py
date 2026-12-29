@@ -503,7 +503,7 @@ def init_db() -> None:
         if "discount_inr" not in order_cols:
             conn.execute("ALTER TABLE orders ADD COLUMN discount_inr REAL NOT NULL DEFAULT 0")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL")
-        if settings.app_env == "production":
+        if settings.app_env in ("staging", "production"):
             conn.execute("UPDATE products SET stock_qty = 0 WHERE is_sample_data = 1")
 
         # Seed demo users (clearly documented dev accounts)
@@ -595,7 +595,8 @@ def init_db() -> None:
             ("prod-kids-girls-dress", "Girls Tiered Linen-Blend Sundress", "Moss & Loom", "dresses", "girls-dresses", "kids_girls", "Airy summer sundress with soft cotton lining for girls ages 4–12. Sample seed record; no product photo attached.", 1190.0, ["Pastel Sage", "Cream"], ["4-5Y", "6-7Y", "8-9Y", "10-12Y"], ["Linen", "Organic Cotton"], ["casual", "birthdays", "vacations"], ["minimalist", "bohemian"], "#A9B49F", "#FAF7F2"),
             ("prod-kids-girls-ethnic", "Girls Pastel Block-Print Lehenga Set", "IndiForm Studio", "ethnic", "girls-ethnic", "kids_girls", "Lightweight festive cotton lehenga-choli set for girls ages 4–12. Sample seed record; no product photo attached.", 1890.0, ["Cream", "Warm Gold"], ["4-5Y", "6-7Y", "8-9Y", "10-12Y"], ["Cotton"], ["festivals", "weddings", "parties"], ["traditional"], "#C8B89E", "#FAF7F2"),
         ]
-        for kp in (kids_seed if settings.app_env == "development" else []):
+        seed_public_catalog = settings.app_env in ("development", "staging")
+        for kp in (kids_seed if seed_public_catalog else []):
             conn.execute(
                 """INSERT OR IGNORE INTO products (
                     id, title, brand, category, subcategory, gender, description,
@@ -605,7 +606,7 @@ def init_db() -> None:
                     merchant, source_url, verification_status, is_sample_data,
                     is_trending, is_new_arrival, rating, stock_qty, swatch_hex, accent_hex,
                     provenance_json, extraction_status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'INR', '[]', ?, ?, ?, ?, ?, '[]', 'FASHIONVERSE Sample Catalog', NULL, 'sample_seed', 1, 0, 1, 0, 20, ?, ?, '{"catalog":"curated_sample_seed","image":"none_available"}', 'manual', ?, ?)""",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'INR', '[]', ?, ?, ?, ?, ?, '[]', 'FASHIONVERSE Sample Catalog', NULL, 'sample_seed', 1, 0, 1, 0, 0, ?, ?, '{"catalog":"curated_sample_seed","image":"none_available"}', 'manual', ?, ?)""",
                 (
                     kp[0], kp[1], kp[2], kp[3], kp[4], kp[5], kp[6], kp[7],
                     json.dumps(kp[8]), json.dumps(kp[9]), json.dumps(kp[10]),
@@ -613,13 +614,13 @@ def init_db() -> None:
                 ),
             )
 
-        for bname, rating, url in (SAMPLE_BRANDS if settings.app_env == "development" else []):
+        for bname, rating, url in (SAMPLE_BRANDS if seed_public_catalog else []):
             conn.execute(
                 "INSERT OR IGNORE INTO brands (name, transparency_rating, website_url) VALUES (?, ?, ?)",
                 (bname, rating, url),
             )
 
-        for p in (SAMPLE_PRODUCTS if settings.app_env == "development" else []):
+        for p in (SAMPLE_PRODUCTS if seed_public_catalog else []):
             existing = conn.execute("SELECT id, images_json FROM products WHERE id = ?", (p["id"],)).fetchone()
             imgs = json.dumps([p["image_url"]]) if p.get("image_url") else json.dumps([])
             if not existing:
@@ -677,7 +678,7 @@ def init_db() -> None:
                 )
 
         # Seed RAG sources & chunks
-        for src in (SAMPLE_RAG_SOURCES if settings.app_env == "development" else []):
+        for src in (SAMPLE_RAG_SOURCES if seed_public_catalog else []):
             conn.execute(
                 """INSERT OR IGNORE INTO rag_sources (id, title, publisher, source_url, pipeline, trust_tier)
                    VALUES (?, ?, ?, ?, ?, ?)""",
