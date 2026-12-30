@@ -415,6 +415,20 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sellers (
+    id TEXT PRIMARY KEY,
+    user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    store_name TEXT NOT NULL,
+    business_email TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    gst_or_tax_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    commission_pct REAL NOT NULL DEFAULT 10.0,
+    payout_upi_or_bank TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS recently_viewed_products (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
@@ -484,6 +498,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE products ADD COLUMN stock_qty INTEGER NOT NULL DEFAULT 0")
         if "owner_user_id" not in existing_cols:
             conn.execute("ALTER TABLE products ADD COLUMN owner_user_id TEXT REFERENCES users(id) ON DELETE CASCADE")
+        if "seller_id" not in existing_cols:
+            conn.execute("ALTER TABLE products ADD COLUMN seller_id TEXT REFERENCES sellers(id) ON DELETE SET NULL")
+        if "sku" not in existing_cols:
+            conn.execute("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''")
         cart_cols = {r[1] for r in conn.execute("PRAGMA table_info(cart_items)").fetchall()}
         if "variant_id" not in cart_cols:
             conn.execute("ALTER TABLE cart_items ADD COLUMN variant_id TEXT REFERENCES product_variants(id) ON DELETE SET NULL")
@@ -498,6 +516,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE orders ADD COLUMN shipping_method TEXT NOT NULL DEFAULT 'unconfigured'")
         if "tracking_code" not in order_cols:
             conn.execute("ALTER TABLE orders ADD COLUMN tracking_code TEXT")
+        if "cod_collected_at" not in order_cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN cod_collected_at TEXT")
+        if "cod_collected_by" not in order_cols:
+            conn.execute("ALTER TABLE orders ADD COLUMN cod_collected_by TEXT")
         if "coupon_code" not in order_cols:
             conn.execute("ALTER TABLE orders ADD COLUMN coupon_code TEXT")
         if "discount_inr" not in order_cols:
@@ -570,6 +592,7 @@ def init_db() -> None:
 
         seed_integrations = [
             ("pollinations", "Pollinations AI Image Gen", "image_gen", 0, "free", "free_ready"),
+            ("comfyui", "ComfyUI Local GPU/CPU Generator", "image_gen", 0, "local-checkpoint", "local_optional"),
             ("aihorde", "AI Horde Anonymous Fallback", "image_gen", 0, "sd-community", "free_ready"),
             ("gemini", "Google Gemini API", "llm", 0, "gemini-2.5-flash", "unconfigured"),
             ("huggingface", "Hugging Face Inference (FLUX)", "image_gen", 0, "black-forest-labs/FLUX.1-schnell", "unconfigured"),

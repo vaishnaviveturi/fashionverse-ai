@@ -116,8 +116,10 @@ def validate_integration(provider: str, admin: dict = Depends(admin_or_super)) -
         if not row:
             raise HTTPException(status_code=404, detail="Integration not found.")
 
-        if provider in ("pollinations", "aihorde"):
-            status = "free_ready"
+        if provider == "pollinations":
+            status = "authenticated_configured" if row["secret_ciphertext"] else "classic_free_ready"
+        elif provider == "aihorde":
+            status = "key_present_integrity_ok" if row["secret_ciphertext"] else "unconfigured_requires_key"
             msg = f"{row['display_name']} is available without a paid key (subject to free-tier rate limits)."
         elif not row["secret_ciphertext"]:
             status = "unconfigured"

@@ -286,11 +286,167 @@ def remove_cart_item(cart_item_id: str, user: dict = Depends(get_current_user)) 
     return {"ok": True}
 
 
-# --- Orders ---
+# --- Orders (Cash on Delivery ONLY) ---
+
+class CodCheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address_id: str = Field(min_length=1, max_length=80)
+    coupon_code: str | None = Field(default=None, max_length=40)
+    idempotency_key: str = Field(min_length=10, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
+
+
+@router.post("/orders/cod-checkout", status_code=201)
+def cod_checkout(payload: CodCheckoutRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Create a real Cash-on-Delivery order with atomic stock reservation & PENDING payment status."""
+    settings = get_settings()
+    if not settings.cod_enabled:
+        raise HTTPException(status_code=503, detail="Cash on Delivery checkout is currently disabled.")
+    import hashlib
+    idem_hash = hashlib.sha256(f"cod:{user['id']}:{payload.idempotency_key}".encode()).hexdigest()
+    now = _now_iso()
+
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id, status, payment_status, total_inr FROM orders WHERE idempotency_key = ? AND user_id = ?",
+            (idem_hash, user["id"]),
+        ).fetchone()
+        if existing:
+            return {
+                "ok": True,
+                "order_id": existing["id"],
+                "status": existing["status"],
+                "payment_mode": "cod",
+                "payment_status": existing["payment_status"],
+                "total_inr": existing["total_inr"],
+                "duplicate": True,
+            }
+
+        address = conn.execute(
+            "SELECT * FROM addresses WHERE id = ? AND user_id = ?",
+            (payload.address_id, user["id"]),
+        ).fetchone()
+        if not address:
+            raise HTTPException(status_code=404, detail="Selected delivery address not found.")
+
+        rows = conn.execute(
+            """SELECT c.id AS cart_item_id, c.product_id, c.variant_id, c.selected_size,
+                      c.selected_colour, c.quantity, p.title, p.price_amount,
+                      p.discounted_price_amount, p.stock_qty, p.is_sample_data
+               FROM cart_items c JOIN products p ON p.id = c.product_id
+               WHERE c.user_id = ?""",
+            (user["id"],),
+        ).fetchall()
+        if not rows:
+            raise HTTPException(status_code=400, detail="Your shopping cart is empty.")
+
+        items: list[dict[str, Any]] = []
+        subtotal = 0.0
+        for r in rows:
+            if r["is_sample_data"]:
+                raise HTTPException(status_code=409, detail=f"{r['title']} is a catalog sample and cannot be ordered.")
+            unit_price = r["discounted_price_amount"] if r["discounted_price_amount"] is not None else r["price_amount"]
+            if unit_price is None or unit_price <= 0:
+                raise HTTPException(status_code=409, detail=f"{r['title']} has no valid price.")
+            if r["stock_qty"] < r["quantity"]:
+                raise HTTPException(status_code=409, detail=f"Insufficient stock for {r['title']}.")
+            line_total = round(float(unit_price) * int(r["quantity"]), 2)
+            subtotal += line_total
+            items.append({
+                "product_id": r["product_id"],
+                "variant_id": r["variant_id"],
+                "title": r["title"],
+                "selected_size": r["selected_size"],
+                "selected_colour": r["selected_colour"],
+                "quantity": int(r["quantity"]),
+                "unit_price_inr": float(unit_price),
+                "line_total_inr": line_total,
+            })
+
+        discount = 0.0
+        applied_coupon: str | None = None
+        if payload.coupon_code and payload.coupon_code.strip():
+            code = payload.coupon_code.strip().upper()
+            cpn = conn.execute("SELECT * FROM coupons WHERE UPPER(code) = ?", (code,)).fetchone()
+            if cpn and cpn["enabled"] and subtotal >= cpn["minimum_order_inr"]:
+                if cpn["usage_limit"] is None or cpn["usage_count"] < cpn["usage_limit"]:
+                    if cpn["discount_type"] == "percent":
+                        discount = subtotal * (cpn["discount_value"] / 100.0)
+                        if cpn["maximum_discount_inr"] is not None:
+                            discount = min(discount, cpn["maximum_discount_inr"])
+                    else:
+                        discount = cpn["discount_value"]
+                    discount = round(min(discount, subtotal), 2)
+                    applied_coupon = code
+                    conn.execute("UPDATE coupons SET usage_count = usage_count + 1 WHERE UPPER(code) = ?", (code,))
+
+        final_total = round(max(0.0, subtotal - discount), 2)
+        order_id = f"FV-{uuid.uuid4().hex[:10].upper()}"
+        shipping = {k: address[k] for k in ("label", "recipient_name", "address_line", "city", "state", "pincode", "country", "phone")}
+
+        conn.execute(
+            """INSERT INTO orders
+               (id, user_id, status, total_inr, items_snapshot_json, shipping_address_json,
+                payment_mode, payment_status, shipping_method, tracking_code, created_at,
+                address_id, idempotency_key, coupon_code, discount_inr)
+               VALUES (?, ?, 'confirmed', ?, ?, ?, 'cod', 'PENDING', 'standard_cod', ?, ?, ?, ?, ?, ?)""",
+            (
+                order_id, user["id"], final_total, json.dumps(items), json.dumps(shipping),
+                f"COD-{order_id[-6:]}", now, payload.address_id, idem_hash, applied_coupon, discount,
+            ),
+        )
+        for item in items:
+            upd = conn.execute(
+                "UPDATE products SET stock_qty = stock_qty - ? WHERE id = ? AND is_sample_data = 0 AND stock_qty >= ?",
+                (item["quantity"], item["product_id"], item["quantity"]),
+            )
+            if upd.rowcount != 1:
+                raise HTTPException(status_code=409, detail=f"Stock changed for {item['title']}. Please retry.")
+            conn.execute(
+                """INSERT INTO order_items
+                   (id, order_id, product_id, variant_id, title_snapshot, selected_size,
+                    selected_colour, quantity, unit_price_inr, line_total_inr)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(uuid.uuid4()), order_id, item["product_id"], item["variant_id"], item["title"],
+                    item["selected_size"], item["selected_colour"], item["quantity"], item["unit_price_inr"], item["line_total_inr"],
+                ),
+            )
+            conn.execute(
+                """INSERT INTO inventory_movements
+                   (id, product_id, variant_id, quantity_delta, reason, actor_user_id, order_id, created_at)
+                   VALUES (?, ?, ?, ?, 'cod_order_stock_reserved', ?, ?, ?)""",
+                (str(uuid.uuid4()), item["product_id"], item["variant_id"], -item["quantity"], user["id"], order_id, now),
+            )
+
+        conn.execute("DELETE FROM cart_items WHERE user_id = ?", (user["id"],))
+        conn.execute(
+            """INSERT INTO notifications (id, user_id, channel, title, body, is_read, created_at)
+               VALUES (?, ?, 'in_app', ?, ?, 0, ?)""",
+            (
+                str(uuid.uuid4()), user["id"], f"COD Order Confirmed — {order_id}",
+                f"Total payable on delivery: ₹{final_total:,.0f} (Payment status: PENDING until cash is collected).", now,
+            ),
+        )
+    return {
+        "ok": True,
+        "order_id": order_id,
+        "status": "confirmed",
+        "payment_mode": "cod",
+        "payment_status": "PENDING",
+        "subtotal_inr": round(subtotal, 2),
+        "discount_inr": discount,
+        "coupon_code": applied_coupon,
+        "total_inr": final_total,
+        "tracking_code": f"COD-{order_id[-6:]}",
+        "duplicate": False,
+    }
+
 
 @router.post("/orders/checkout", include_in_schema=False)
 def legacy_sandbox_checkout(user: dict = Depends(get_current_user)) -> dict[str, Any]:
-    raise HTTPException(status_code=410, detail="Sandbox order confirmation is disabled. Use the payment checkout endpoint.")
+    raise HTTPException(status_code=410, detail="Use /api/v1/orders/cod-checkout for Cash on Delivery orders.")
 
 
 class ReturnOrCancelRequest(BaseModel):
@@ -352,13 +508,24 @@ def cancel_order(order_id: str, payload: ReturnOrCancelRequest, user: dict = Dep
             raise HTTPException(status_code=404, detail="Order not found.")
         if row["status"] in ("cancelled", "delivered"):
             raise HTTPException(status_code=400, detail=f"Order in status '{row['status']}' cannot be cancelled.")
+        if row["payment_status"] == "COLLECTED":
+            raise HTTPException(status_code=409, detail="Cash has already been collected for this order; request a return instead.")
         if row["payment_status"] == "pending":
             raise HTTPException(status_code=409, detail="Payment is still pending. Wait for the payment result before cancelling.")
         if row["payment_status"] == "paid":
             conn.execute("UPDATE orders SET status = 'cancellation_requested' WHERE id = ?", (order_id,))
             result_status = "requested"
         else:
-            conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", (order_id,))
+            conn.execute("UPDATE orders SET status = 'cancelled', payment_status = 'CANCELLED' WHERE id = ?", (order_id,))
+            items = conn.execute("SELECT product_id, quantity FROM order_items WHERE order_id = ?", (order_id,)).fetchall()
+            for it in items:
+                conn.execute("UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?", (it["quantity"], it["product_id"]))
+                conn.execute(
+                    """INSERT INTO inventory_movements
+                       (id, product_id, variant_id, quantity_delta, reason, actor_user_id, order_id, created_at)
+                       VALUES (?, ?, NULL, ?, 'order_cancelled_stock_restored', ?, ?, ?)""",
+                    (str(uuid.uuid4()), it["product_id"], it["quantity"], user["id"], order_id, now),
+                )
             result_status = "completed"
         conn.execute(
             """INSERT INTO returns (id, order_id, user_id, action_type, reason, status, created_at)
@@ -529,7 +696,11 @@ def public_payment_status() -> dict[str, Any]:
     """Non-secret payment configuration status for checkout UI honesty."""
     settings = get_settings()
     return {
-        "razorpay_mode": settings.razorpay_mode,
-        "razorpay_test_configured": bool(settings.razorpay_key_id and settings.razorpay_key_secret) and settings.razorpay_mode == "test",
-        "live_payments_enabled": settings.razorpay_mode == "live" and settings.allow_live_payments,
+        "payment_mode": "cod_only",
+        "cod_enabled": bool(settings.cod_enabled),
+        "online_payments_enabled": False,
+        "razorpay_mode": "disabled",
+        "razorpay_test_configured": False,
+        "live_payments_enabled": False,
+        "notice": "Cash on Delivery ONLY. Payment status remains PENDING until actual cash is collected.",
     }

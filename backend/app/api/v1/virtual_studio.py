@@ -332,6 +332,12 @@ async def ai_virtual_try_on(
             "provider": result.provider,
             "cached": result.cached,
             "image_url": result.image_url,
+            "error_code": result.error_code,
+            "retry_after_seconds": result.retry_after_seconds,
+            "cooldown_remaining_seconds": result.cooldown_remaining_seconds,
+            "attempts": result.attempts,
+            "fallback_used": result.fallback_used,
+            "provider_status": result.provider_status,
             "prompt_used": result.prompt_used,
             "note": (
                 result.note

@@ -14,7 +14,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { AvatarBodyType, AvatarConfig, Product } from "../types";
-import { apiFetch, formatINR, getToken, resolveMediaUrl } from "../lib/api";
+import { apiFetch, formatINR, getApiBase, getToken, resolveMediaUrl } from "../lib/api";
 import { EditorialImage } from "../components/ui/EditorialImage";
 
 interface StudioViewProps {
@@ -35,6 +35,9 @@ interface TryOnResponse {
   cached?: boolean;
   image_url: string | null;
   note: string;
+  retry_after_seconds?: number | null;
+  error_code?: string | null;
+  provider_status?: string;
   setup_required?: string[];
 }
 
@@ -197,7 +200,10 @@ export const StudioView: React.FC<StudioViewProps> = ({
           },
         }));
       } else {
-        setTryOnError(res.note || "No photorealistic image was returned by the provider.");
+        const retryHint = res.retry_after_seconds
+          ? ` Please retry in ~${res.retry_after_seconds}s.`
+          : "";
+        setTryOnError((res.note || "No photorealistic image was returned by the provider.") + retryHint);
         if (res.setup_required) setSetupRequired(res.setup_required);
       }
     } catch (err) {
@@ -224,7 +230,7 @@ export const StudioView: React.FC<StudioViewProps> = ({
     if (getToken()) {
       const form = new FormData();
       form.append("file", file);
-      void fetch("/api/v1/virtual-studio/photo-check", {
+      void fetch(`${getApiBase()}/virtual-studio/photo-check`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}` },
         body: form,

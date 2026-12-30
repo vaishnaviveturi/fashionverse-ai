@@ -13,6 +13,7 @@ import { SustainabilityModal } from "./features/SustainabilityModal";
 import { AdminView } from "./features/AdminView";
 import { ProfileView } from "./features/ProfileView";
 import { HelpSupportView, PaymentsView, SettingsView } from "./features/AccountSections";
+import { SellerView } from "./features/SellerView";
 import { CompareDrawer } from "./features/CompareDrawer";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { ProductDetailModal } from "./components/product/ProductDetailModal";
@@ -65,7 +66,7 @@ declare global {
 const NAV_GROUPS: { id: string; label: string; icon: typeof Home; items: NavSection[] }[] = [
   { id: "experiences", label: "AI Studio & Style", icon: Sparkles, items: ["home", "studio", "stylist", "creator", "fashion-twin", "try-on", "url-import"] },
   { id: "discover", label: "Explore Fashion", icon: Search, items: ["categories", "women", "men", "kids", "clothing", "footwear", "accessories", "sustainability"] },
-  { id: "account", label: "Account & Orders", icon: User, items: ["wishlist", "bag", "orders", "payments", "notifications", "profile", "settings", "help"] },
+  { id: "account", label: "Account & Orders", icon: User, items: ["wishlist", "bag", "orders", "payments", "notifications", "seller", "profile", "settings", "help"] },
   { id: "management", label: "Management", icon: Settings2, items: ["admin"] },
 ];
 
@@ -95,6 +96,7 @@ const NAV_LABELS: Record<NavSection, string> = {
   profile: "My Profile",
   settings: "Settings",
   help: "Help & Support",
+  seller: "Seller Portal",
   admin: "Admin Console",
 };
 
@@ -124,6 +126,7 @@ const NAV_ICONS: Record<NavSection, typeof Home> = {
   profile: User,
   settings: Settings2,
   help: HelpCircle,
+  seller: Package,
   admin: ShieldCheck,
 };
 
@@ -163,6 +166,7 @@ export default function App() {
     label: "Home", recipient_name: "", address_line: "", city: "", state: "", pincode: "", country: "India", phone: "",
   });
   const [savingAddress, setSavingAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -251,6 +255,7 @@ export default function App() {
   }, []);
 
   React.useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
     void loadCatalog().catch(() => {});
   }, [section, selectedCat, selectedBrand, selectedOccasion, selectedMaterial, selectedSize, certOnly, includeUnisex, kidsGroup, sort]);
 
@@ -333,59 +338,31 @@ export default function App() {
     }
     setCheckoutLoading(true);
     setCheckoutError(null);
+    setCheckoutDone(null);
     try {
       const res = await apiFetch<{
-        order_id: string; payment_id: string; provider_order_id: string; amount_paise: number; currency: string; key_id: string;
-      }>("/payments/checkout", {
+        order_id: string;
+        total_inr: number;
+        payment_status: string;
+        tracking_code: string;
+      }>("/orders/cod-checkout", {
         method: "POST",
         body: JSON.stringify({
           address_id: selectedAddressId,
-          shipping_method: "standard",
           coupon_code: appliedCoupon?.code ?? null,
           idempotency_key: crypto.randomUUID().replace(/-/g, ""),
         }),
       });
-      if (!window.Razorpay) {
-        await new Promise<void>((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = "https://checkout.razorpay.com/v1/checkout.js";
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("Razorpay Checkout could not be loaded."));
-          document.body.appendChild(script);
-        });
-      }
-      if (!window.Razorpay) throw new Error("Razorpay Checkout is unavailable in this browser.");
-      const address = addresses.find((item) => item.id === selectedAddressId);
-      const checkout = new window.Razorpay({
-        key: res.key_id,
-        amount: res.amount_paise,
-        currency: res.currency,
-        name: "FASHIONVERSE AI",
-        description: `Order ${res.order_id}`,
-        order_id: res.provider_order_id,
-        prefill: { name: address?.recipient_name || user?.full_name || "", contact: address?.phone || "" },
-        theme: { color: "#6B705C" },
-        modal: { ondismiss: () => setCheckoutLoading(false) },
-        handler: (response) => {
-          void apiFetch<{ ok: boolean; status: string; order_id: string }>("/payments/verify", {
-            method: "POST",
-            body: JSON.stringify(response),
-          }).then((verified) => {
-            if (verified.status === "captured") {
-              setCheckoutDone(`Payment confirmed for order ${verified.order_id}.`);
-              setBag({ items: [], subtotal_inr: 0 });
-              setCheckoutError(null);
-            } else {
-              setCheckoutError(`Payment status: ${verified.status}. The order will update after provider confirmation.`);
-            }
-          }).catch((error: unknown) => {
-            setCheckoutError(error instanceof Error ? error.message : "Payment verification is pending.");
-          }).finally(() => setCheckoutLoading(false));
-        },
-      });
-      checkout.open();
+      setCheckoutDone(
+        `COD order ${res.order_id} confirmed! Payable on delivery: ${formatINR(res.total_inr)} · Payment Status: ${res.payment_status} · Tracking: ${res.tracking_code}.`
+      );
+      setBag({ items: [], subtotal_inr: 0 });
+      setAppliedCoupon(null);
+      setCouponInput("");
+      notify(`Order ${res.order_id} placed (Cash on Delivery).`);
     } catch (error) {
-      setCheckoutError(error instanceof Error ? error.message : "Checkout could not be started.");
+      setCheckoutError(error instanceof Error ? error.message : "COD checkout failed.");
+    } finally {
       setCheckoutLoading(false);
     }
   };
@@ -394,18 +371,42 @@ export default function App() {
     setSavingAddress(true);
     setCheckoutError(null);
     try {
-      const created = await apiFetch<{ address_id: string }>("/addresses", {
-        method: "POST",
-        body: JSON.stringify({ ...newAddress, is_default: addresses.length === 0 }),
-      });
+      let targetId = editingAddressId;
+      if (editingAddressId) {
+        await apiFetch(`/addresses/${editingAddressId}`, {
+          method: "PUT",
+          body: JSON.stringify({ ...newAddress, is_default: false }),
+        });
+      } else {
+        const created = await apiFetch<{ address_id: string }>("/addresses", {
+          method: "POST",
+          body: JSON.stringify({ ...newAddress, is_default: addresses.length === 0 }),
+        });
+        targetId = created.address_id;
+      }
       const result = await apiFetch<{ items: SavedAddress[] }>("/addresses");
       setAddresses(result.items);
-      setSelectedAddressId(created.address_id);
-      notify("Shipping address saved.");
+      if (targetId) setSelectedAddressId(targetId);
+      setEditingAddressId(null);
+      setNewAddress({ label: "Home", recipient_name: "", address_line: "", city: "", state: "", pincode: "", country: "India", phone: "" });
+      notify(editingAddressId ? "Shipping address updated." : "Shipping address saved.");
     } catch (error) {
       setCheckoutError(error instanceof Error ? error.message : "Address could not be saved.");
     } finally {
       setSavingAddress(false);
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    try {
+      await apiFetch(`/addresses/${id}`, { method: "DELETE" });
+      const result = await apiFetch<{ items: SavedAddress[] }>("/addresses");
+      setAddresses(result.items);
+      setSelectedAddressId(result.items.find((a) => a.is_default)?.id || result.items[0]?.id || "");
+      if (editingAddressId === id) setEditingAddressId(null);
+      notify("Address deleted.");
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "Could not delete address.");
     }
   };
 
@@ -1057,20 +1058,54 @@ export default function App() {
                           </label>
                         ))}
                       </div>
-                      <button onClick={() => void handleSaveAddress()} disabled={savingAddress} className="btn-secondary">
-                        {savingAddress ? "Saving address…" : "Save shipping address"}
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => void handleSaveAddress()} disabled={savingAddress} className="btn-secondary">
+                          {savingAddress ? "Saving…" : editingAddressId ? "Update address" : "Save shipping address"}
+                        </button>
+                        {selectedAddressId && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cur = addresses.find((a) => a.id === selectedAddressId);
+                                if (!cur) return;
+                                setEditingAddressId(cur.id);
+                                setNewAddress({
+                                  label: cur.label,
+                                  recipient_name: cur.recipient_name,
+                                  address_line: cur.address_line,
+                                  city: cur.city,
+                                  state: cur.state,
+                                  pincode: cur.pincode,
+                                  country: cur.country,
+                                  phone: cur.phone,
+                                });
+                              }}
+                              className="btn-secondary !py-2 !text-xs"
+                            >
+                              Edit selected
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteAddress(selectedAddressId)}
+                              className="px-3 py-2 text-xs border border-red-300 text-red-700 hover:bg-red-50"
+                            >
+                              Delete selected
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                     <div className="editorial-card p-5 flex items-center justify-between">
                       <div>
-                        <p className="text-xs uppercase tracking-[0.14em] text-charcoal/60">Subtotal{appliedCoupon ? " (after coupon preview)" : ""}</p>
+                        <p className="text-xs uppercase tracking-[0.14em] text-charcoal/60">Cash on Delivery Total{appliedCoupon ? " (after coupon)" : ""}</p>
                         <p className="font-display text-3xl">{formatINR(Math.max(0, bag.subtotal_inr - (appliedCoupon?.discount_inr || 0)))}</p>
                       </div>
                       <button onClick={() => void handleCheckout()} disabled={checkoutLoading || !selectedAddressId} className="btn-primary disabled:opacity-50">
-                        {checkoutLoading ? "Starting secure checkout…" : "Continue to secure checkout"}
+                        {checkoutLoading ? "Placing COD order…" : "Place Cash on Delivery Order"}
                       </button>
                     </div>
-                    <p className="text-xs text-charcoal/55">Payments use Razorpay test mode when test credentials are configured. No live payment is enabled.</p>
+                    <p className="text-xs text-charcoal/55">Cash on Delivery ONLY. Payment status starts as <strong>PENDING</strong> and changes to <strong>COLLECTED</strong> after cash is received.</p>
                   </div>
                 )}
               </section>
@@ -1119,6 +1154,10 @@ export default function App() {
             )}
 
             {section === "help" && <HelpSupportView />}
+
+            {section === "seller" && (
+              <SellerView user={user} onSignIn={() => setAuthOpen(true)} onNotify={notify} />
+            )}
 
             {section === "admin" && <AdminView />}
           </motion.div>

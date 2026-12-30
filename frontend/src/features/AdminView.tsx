@@ -23,7 +23,8 @@ interface IntegrationItem {
 }
 
 export const AdminView: React.FC = () => {
-  const [tab, setTab] = useState<"overview" | "products" | "orders" | "payments" | "coupons" | "categories" | "integrations" | "users" | "extractions" | "jobs" | "logs">("overview");
+  const [tab, setTab] = useState<"overview" | "products" | "sellers" | "orders" | "payments" | "coupons" | "categories" | "integrations" | "users" | "extractions" | "jobs" | "logs">("overview");
+  const [sellers, setSellers] = useState<{ id: string; store_name: string; user_email: string; status: string; commission_pct: number }[]>([]);
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<{ slug: string; name: string }[]>([]);
@@ -34,7 +35,7 @@ export const AdminView: React.FC = () => {
   const [extractions, setExtractions] = useState<{ id: string; source_url: string; status: string; error_message: string | null; created_at: string }[]>([]);
   const [jobs, setJobs] = useState<{ id: string; job_type: string; status: string; error_message: string | null; created_at: string }[]>([]);
   const [logs, setLogs] = useState<{ id: string; action: string; resource: string; created_at: string }[]>([]);
-  const [adminOrders, setAdminOrders] = useState<{ id: string; status: string; total_inr: number; payment_mode: string; created_at: string }[]>([]);
+  const [adminOrders, setAdminOrders] = useState<{ id: string; status: string; total_inr: number; payment_mode: string; payment_status?: string; created_at: string }[]>([]);
   const [paymentsList, setPaymentsList] = useState<{ id: string; order_id: string; provider_order_id: string; provider_payment_id: string | null; amount_paise: number; status: string; created_at: string }[]>([]);
   const [coupons, setCoupons] = useState<{ code: string; discount_type: string; discount_value: number; minimum_order_inr: number; enabled: number }[]>([]);
   const [analytics, setAnalytics] = useState<{ captured_payment_revenue_inr: number; low_stock_products: { id: string; title: string; stock_qty: number }[] } | null>(null);
@@ -63,7 +64,7 @@ export const AdminView: React.FC = () => {
 
   const loadAdmin = async () => {
     try {
-      const [ov, prods, cats, subs, ints, usrs, exts, jbs, lg, ords, pays, cpns, anl] = await Promise.all([
+      const [ov, prods, cats, subs, ints, usrs, exts, jbs, lg, ords, slrs, pays, cpns, anl] = await Promise.all([
         apiFetch<OverviewResponse>("/admin/overview"),
         apiFetch<{ items: Product[] }>("/catalog/products?page_size=60"),
         apiFetch<{ slug: string; name: string }[]>("/catalog/categories"),
@@ -73,7 +74,8 @@ export const AdminView: React.FC = () => {
         apiFetch<{ items: { id: string; source_url: string; status: string; error_message: string | null; created_at: string }[] }>("/admin/extractions"),
         apiFetch<{ items: { id: string; job_type: string; status: string; error_message: string | null; created_at: string }[] }>("/admin/jobs"),
         apiFetch<{ items: { id: string; action: string; resource: string; created_at: string }[] }>("/admin/audit-logs"),
-        apiFetch<{ items: { id: string; status: string; total_inr: number; payment_mode: string; created_at: string }[] }>("/admin/orders"),
+        apiFetch<{ items: { id: string; status: string; total_inr: number; payment_mode: string; payment_status?: string; created_at: string }[] }>("/admin/orders"),
+        apiFetch<{ items: { id: string; store_name: string; user_email: string; status: string; commission_pct: number }[] }>("/admin/sellers").catch(() => ({ items: [] })),
         apiFetch<{ items: { id: string; order_id: string; provider_order_id: string; provider_payment_id: string | null; amount_paise: number; status: string; created_at: string }[] }>("/admin/payments").catch(() => ({ items: [] })),
         apiFetch<{ items: { code: string; discount_type: string; discount_value: number; minimum_order_inr: number; enabled: number }[] }>("/admin/coupons"),
         apiFetch<{ captured_payment_revenue_inr: number; low_stock_products: { id: string; title: string; stock_qty: number }[] }>("/admin/analytics"),
@@ -88,6 +90,7 @@ export const AdminView: React.FC = () => {
       setJobs(jbs.items);
       setLogs(lg.items);
       setAdminOrders(ords.items);
+      setSellers(slrs.items);
       setPaymentsList(pays.items);
       setCoupons(cpns.items);
       setAnalytics(anl);
@@ -195,7 +198,7 @@ export const AdminView: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-stone pb-3">
-        {(["overview", "products", "orders", "payments", "coupons", "categories", "integrations", "users", "extractions", "jobs", "logs"] as const).map((t) => (
+        {(["overview", "products", "sellers", "orders", "payments", "coupons", "categories", "integrations", "users", "extractions", "jobs", "logs"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -494,6 +497,60 @@ export const AdminView: React.FC = () => {
         </div>
       )}
 
+      {tab === "sellers" && (
+        <div className="editorial-card overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-ivory border-b border-stone text-left uppercase tracking-[0.12em]">
+              <tr>
+                <th className="p-3">Store</th>
+                <th className="p-3">Owner Email</th>
+                <th className="p-3">Commission %</th>
+                <th className="p-3">Status</th>
+                <th className="p-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sellers.length === 0 ? (
+                <tr><td className="p-4 text-charcoal/60" colSpan={5}>No seller applications yet.</td></tr>
+              ) : sellers.map((s) => (
+                <tr key={s.id} className="border-b border-stone/60 last:border-0">
+                  <td className="p-3 font-medium">{s.store_name}</td>
+                  <td className="p-3">{s.user_email}</td>
+                  <td className="p-3">{s.commission_pct}%</td>
+                  <td className="p-3 uppercase text-[10px] font-medium">{s.status}</td>
+                  <td className="p-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void apiFetch(`/admin/sellers/${s.id}/status`, {
+                          method: "PATCH",
+                          body: JSON.stringify({ status: "approved" }),
+                        }).then(() => { setMsg(`Approved seller ${s.store_name}.`); void loadAdmin(); });
+                      }}
+                      className="text-[10px] uppercase px-2 py-1 bg-olive text-cream"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void apiFetch(`/admin/sellers/${s.id}/status`, {
+                          method: "PATCH",
+                          body: JSON.stringify({ status: "rejected" }),
+                        }).then(() => { setMsg(`Rejected seller ${s.store_name}.`); void loadAdmin(); });
+                      }}
+                      className="text-[10px] uppercase px-2 py-1 border border-red-300 text-red-700"
+                    >
+                      Reject
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {tab === "orders" && (
         <div className="editorial-card overflow-x-auto">
           <table className="w-full text-xs">
@@ -512,20 +569,37 @@ export const AdminView: React.FC = () => {
                   <td className="p-3 uppercase text-[10px]">{o.payment_mode}</td>
                   <td className="p-3">{formatINR(o.total_inr)}</td>
                   <td className="p-3">
-                    <select
-                      value={o.status}
-                      onChange={(e) => {
-                        void apiFetch(`/admin/orders/${o.id}/status`, {
-                          method: "PATCH",
-                          body: JSON.stringify({ status: e.target.value }),
-                        }).then(() => { setMsg(`Order ${o.id} updated.`); void loadAdmin(); });
-                      }}
-                      className="input-editorial !w-36 !py-1 !text-xs"
-                    >
-                      {["pending_payment", "confirmed", "packed", "shipped", "delivered", "cancelled"].map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={o.status}
+                        onChange={(e) => {
+                          void apiFetch(`/admin/orders/${o.id}/status`, {
+                            method: "PATCH",
+                            body: JSON.stringify({ status: e.target.value }),
+                          }).then(() => { setMsg(`Order ${o.id} updated.`); void loadAdmin(); });
+                        }}
+                        className="input-editorial !w-36 !py-1 !text-xs"
+                      >
+                        {["pending_payment", "confirmed", "packed", "shipped", "delivered", "cancelled"].map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                      {o.payment_mode === "cod" && o.payment_status !== "COLLECTED" && o.status !== "cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void apiFetch(`/admin/orders/${o.id}/cod-collected`, { method: "POST" })
+                              .then(() => { setMsg(`Marked COD cash COLLECTED for ${o.id}.`); void loadAdmin(); });
+                          }}
+                          className="text-[10px] uppercase px-2 py-1 bg-olive text-cream"
+                        >
+                          Mark Cash Collected
+                        </button>
+                      )}
+                      {o.payment_status && (
+                        <span className="text-[10px] uppercase text-charcoal/60">{o.payment_status}</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

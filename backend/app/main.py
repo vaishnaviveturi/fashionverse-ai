@@ -20,6 +20,7 @@ from app.api.v1 import (
     outfit_creator,
     payments,
     profile,
+    sellers,
     stylist,
     sustainability,
     url_import,
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(virtual_studio.router, prefix=prefix)
     app.include_router(commerce.router, prefix=prefix)
     app.include_router(payments.router, prefix=prefix)
+    app.include_router(sellers.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(integrations.router, prefix=prefix)
     app.include_router(jobs.router, prefix=prefix)

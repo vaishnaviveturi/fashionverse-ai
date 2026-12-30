@@ -2,7 +2,7 @@ export interface UserSummary {
   id: string;
   full_name: string;
   email: string;
-  role: "customer" | "admin" | "auditor" | "super_admin";
+  role: "customer" | "seller" | "admin" | "auditor" | "super_admin";
   created_at: string;
 }
 
@@ -165,4 +165,5 @@ export type NavSection =
   | "profile"
   | "settings"
   | "help"
+  | "seller"
   | "admin";

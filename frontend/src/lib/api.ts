@@ -1,12 +1,15 @@
-const DEFAULT_API_BASE =
-  typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-    ? "http://127.0.0.1:8000/api/v1"
-    : "/api/v1";
+const ENV_API_BASE = (import.meta as unknown as { env?: { VITE_API_BASE_URL?: string; PROD?: boolean } }).env;
 
-const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ||
-  DEFAULT_API_BASE;
+const IS_LOCAL_DEV =
+  !ENV_API_BASE?.PROD &&
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+const API_BASE = ENV_API_BASE?.VITE_API_BASE_URL || (IS_LOCAL_DEV ? "http://127.0.0.1:8000/api/v1" : "/api/v1");
+
+export function getApiBase(): string {
+  return API_BASE;
+}
 
 export function getToken(): string | null {
   return localStorage.getItem("fv_token");

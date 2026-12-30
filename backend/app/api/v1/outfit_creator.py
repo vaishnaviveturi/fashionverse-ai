@@ -14,7 +14,11 @@ from app.api.v1.catalog import serialize_product
 from app.core.config import get_settings
 from app.core.security import enforce_rate_limit, get_current_user, get_optional_user
 from app.db.database import get_conn
-from app.services.image_gen_service import build_fashion_model_prompt, generate_fashion_image
+from app.services.image_gen_service import (
+    build_fashion_model_prompt,
+    generate_fashion_image,
+    get_image_provider_status,
+)
 
 router = APIRouter(prefix="/creator", tags=["AI Outfit Creator"])
 
@@ -390,6 +394,12 @@ async def iterate_outfit(payload: IterateOutfitRequest, request: Request) -> dic
     return outfit
 
 
+@router.get("/image-status")
+def image_provider_status() -> dict[str, Any]:
+    """Non-secret operational telemetry for Pollinations & configured image fallbacks."""
+    return get_image_provider_status()
+
+
 @router.post("/visualize")
 async def visualize_custom_outfit(
     payload: VisualizePromptRequest,
@@ -420,6 +430,13 @@ async def visualize_custom_outfit(
         "cached": result.cached,
         "note": result.note,
         "error": result.error,
+        "error_code": result.error_code,
+        "retry_after_seconds": result.retry_after_seconds,
+        "cooldown_remaining_seconds": result.cooldown_remaining_seconds,
+        "attempts": result.attempts,
+        "fallback_used": result.fallback_used,
+        "deduplicated": result.deduplicated,
+        "provider_status": result.provider_status,
         "prompt_used": result.prompt_used,
     }
 

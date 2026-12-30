@@ -57,7 +57,7 @@ class AdminProductCreate(BaseModel):
 class RoleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    role: str = Field(pattern="^(customer|admin|auditor|super_admin)$")
+    role: str = Field(pattern="^(customer|seller|admin|auditor|super_admin)$")
 
 
 @router.get("/overview")
@@ -295,17 +295,14 @@ def admin_update_stock(product_id: str, payload: StockUpdate, admin: dict = Depe
 def admin_update_order_status(order_id: str, payload: OrderStatusUpdate, admin: dict = Depends(admin_only)) -> dict[str, Any]:
     now = _now_iso()
     with get_conn() as conn:
-        row = conn.execute("SELECT user_id, status, payment_status FROM orders WHERE id = ?", (order_id,)).fetchone()
+        row = conn.execute("SELECT user_id, status, payment_mode, payment_status FROM orders WHERE id = ?", (order_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Order not found.")
-        if payload.status in {"confirmed", "packed", "shipped", "delivered"} and row["payment_status"] != "paid":
-            raise HTTPException(status_code=409, detail="Fulfilment status requires a provider-confirmed paid order.")
-        if payload.status == "cancelled" and row["payment_status"] == "paid":
-            payment = conn.execute(
-                "SELECT status FROM payments WHERE order_id = ? ORDER BY created_at DESC LIMIT 1", (order_id,)
-            ).fetchone()
-            if not payment or payment["status"] != "refunded":
-                raise HTTPException(status_code=409, detail="Refund the captured payment before closing this paid order as cancelled.")
+        is_cod = str(row["payment_mode"]).lower() == "cod"
+        if payload.status in {"confirmed", "packed", "shipped", "delivered"} and not is_cod and row["payment_status"] not in {"paid", "COLLECTED"}:
+            raise HTTPException(status_code=409, detail="Fulfilment status requires a COD order or a confirmed paid order.")
+        if payload.status == "cancelled" and row["payment_status"] in {"paid", "COLLECTED"}:
+            raise HTTPException(status_code=409, detail="Refund collected funds before cancelling this order.")
         conn.execute("UPDATE orders SET status = ? WHERE id = ?", (payload.status, order_id))
         conn.execute(
             """INSERT INTO notifications (id, user_id, channel, title, body, is_read, created_at)
@@ -318,6 +315,35 @@ def admin_update_order_status(order_id: str, payload: OrderStatusUpdate, admin: 
             (str(uuid.uuid4()), admin["id"], json.dumps({"order_id": order_id, "from": row["status"], "to": payload.status}), now),
         )
     return {"ok": True, "order_id": order_id, "status": payload.status}
+
+
+@router.post("/orders/{order_id}/cod-collected")
+def admin_mark_cod_collected(order_id: str, admin: dict = Depends(admin_only)) -> dict[str, Any]:
+    """Mark a Cash-on-Delivery order as COLLECTED only after actual cash collection."""
+    now = _now_iso()
+    with get_conn() as conn:
+        row = conn.execute("SELECT user_id, payment_mode, payment_status, status, total_inr FROM orders WHERE id = ?", (order_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Order not found.")
+        if str(row["payment_mode"]).lower() != "cod":
+            raise HTTPException(status_code=400, detail="Only Cash-on-Delivery orders can be marked cash collected.")
+        if row["status"] == "cancelled":
+            raise HTTPException(status_code=409, detail="Cancelled orders cannot be marked cash collected.")
+        conn.execute(
+            "UPDATE orders SET payment_status = 'COLLECTED', status = 'delivered', cod_collected_at = ?, cod_collected_by = ? WHERE id = ?",
+            (now, admin["id"], order_id),
+        )
+        conn.execute(
+            """INSERT INTO notifications (id, user_id, channel, title, body, is_read, created_at)
+               VALUES (?, ?, 'in_app', ?, ?, 0, ?)""",
+            (str(uuid.uuid4()), row["user_id"], f"COD Payment Collected — {order_id}", f"Cash payment of ₹{float(row['total_inr']):,.0f} recorded as COLLECTED.", now),
+        )
+        conn.execute(
+            """INSERT INTO audit_logs (id, actor_user_id, action, resource, details_json, created_at)
+               VALUES (?, ?, 'cod_cash_collected', 'orders', ?, ?)""",
+            (str(uuid.uuid4()), admin["id"], json.dumps({"order_id": order_id, "amount_inr": row["total_inr"]}), now),
+        )
+    return {"ok": True, "order_id": order_id, "payment_status": "COLLECTED", "status": "delivered"}
 
 
 @router.get("/coupons")

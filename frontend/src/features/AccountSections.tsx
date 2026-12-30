@@ -59,19 +59,15 @@ export const PaymentsView: React.FC<{ user: UserSummary | null; onSignIn: () => 
 
       <div className="fv-layer-panel p-5 space-y-2 text-xs">
         <p className="text-[11px] uppercase tracking-[0.14em] text-olive-dark font-medium flex items-center gap-1.5">
-          <CreditCard className="w-4 h-4" /> Gateway Configuration Status
+          <CreditCard className="w-4 h-4" /> Cash on Delivery (COD ONLY)
         </p>
-        {status ? (
-          <div className="flex flex-wrap gap-4 text-charcoal/80 pt-1">
-            <span>Mode: <strong className="uppercase">{status.razorpay_mode}</strong></span>
-            <span>Test Keys Configured: <strong>{status.razorpay_test_configured ? "Yes" : "No (503 until set)"}</strong></span>
-            <span>Live Payments Enabled: <strong>{status.live_payments_enabled ? "Yes" : "No (locked off)"}</strong></span>
-          </div>
-        ) : (
-          <p className="text-charcoal/60">Checking payment gateway status…</p>
-        )}
+        <div className="flex flex-wrap gap-4 text-charcoal/80 pt-1">
+          <span>Payment Method: <strong>Cash on Delivery ONLY</strong></span>
+          <span>Online Gateways: <strong>Disabled (no Razorpay / card charges)</strong></span>
+          <span>Initial Status: <strong>PENDING</strong> (becomes <strong>COLLECTED</strong> after cash is received)</span>
+        </div>
         <p className="text-[11px] text-charcoal/55 pt-1">
-          Raw card numbers and CVV are never stored. Verified payments require Razorpay server-side HMAC signature confirmation and signed webhooks.
+          No card numbers, CVV, or bank credentials are ever collected or stored.
         </p>
       </div>
 

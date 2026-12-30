@@ -707,3 +707,83 @@ def test_virtual_studio_capabilities_tryon_and_video_honesty():
     assert vid.status_code == 200
     assert vid.json()["ok"] is False
     assert vid.json()["video_url"] is None
+
+
+def test_seller_marketplace_and_cod_only_checkout_flow():
+    admin_tok = _login("admin@fashionverse.app", "Admin@12345")
+    ah = {"Authorization": f"Bearer {admin_tok}"}
+
+    # Register seller user + store application
+    reg_user = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Kala Seller", "email": "seller@example.com", "password": "SellerPassword123!"},
+    )
+    assert reg_user.status_code == 201
+    sh = {"Authorization": f"Bearer {reg_user.json()['access_token']}"}
+
+    apply_s = client.post(
+        "/api/v1/sellers/register",
+        json={"store_name": "Kala Weaves", "business_email": "kala@example.com", "phone": "9876543210"},
+        headers=sh,
+    )
+    assert apply_s.status_code == 201
+    seller_id = apply_s.json()["seller_id"]
+
+    # Unapproved seller cannot list products
+    assert client.post(
+        "/api/v1/sellers/products",
+        json={"title": "Blocked Draft", "brand": "Kala", "price_amount": 999, "stock_qty": 2},
+        headers=sh,
+    ).status_code == 403
+
+    # Customer cannot approve sellers (RBAC)
+    cust_tok = _login("demo@fashionverse.app", "Style@12345")
+    ch = {"Authorization": f"Bearer {cust_tok}"}
+    assert client.patch(f"/api/v1/admin/sellers/{seller_id}/status", json={"status": "approved"}, headers=ch).status_code == 403
+
+    # Admin approves seller -> seller lists real product
+    assert client.patch(f"/api/v1/admin/sellers/{seller_id}/status", json={"status": "approved"}, headers=ah).status_code == 200
+    created_p = client.post(
+        "/api/v1/sellers/products",
+        json={"title": "Handwoven Cotton Kurta", "brand": "Kala Weaves", "category": "ethnic", "gender": "women", "price_amount": 1800, "stock_qty": 4},
+        headers=sh,
+    )
+    assert created_p.status_code == 201
+    pid = created_p.json()["product_id"]
+
+    # Customer adds seller product to cart & completes COD-ONLY checkout
+    assert client.post("/api/v1/cart", json={"product_id": pid, "selected_size": "M", "quantity": 1}, headers=ch).status_code == 200
+    addr_list = client.get("/api/v1/addresses", headers=ch).json()["items"]
+    addr_id = addr_list[0]["id"] if addr_list else client.post(
+        "/api/v1/addresses",
+        json={"label": "Home", "recipient_name": "Demo", "address_line": "10 Main Road", "city": "Hyderabad", "pincode": "500001", "phone": "9876543210"},
+        headers=ch,
+    ).json()["address_id"]
+
+    cod = client.post(
+        "/api/v1/orders/cod-checkout",
+        json={"address_id": addr_id, "idempotency_key": "cod_idem_test_0001"},
+        headers=ch,
+    )
+    assert cod.status_code == 201, cod.text
+    order_id = cod.json()["order_id"]
+    assert cod.json()["payment_mode"] == "cod"
+    assert cod.json()["payment_status"] == "PENDING"
+    assert cod.json()["total_inr"] == 1800.0
+
+    # Stock atomically reserved (4 -> 3)
+    with get_conn() as conn:
+        assert conn.execute("SELECT stock_qty FROM products WHERE id = ?", (pid,)).fetchone()["stock_qty"] == 3
+
+    # Admin marks COD cash collected -> seller sees collected earnings minus 10% fee
+    assert client.post(f"/api/v1/admin/orders/{order_id}/cod-collected", headers=ah).status_code == 200
+    me = client.get("/api/v1/sellers/me", headers=sh).json()
+    assert me["metrics"]["collected_sales_inr"] == 1800.0
+    assert me["metrics"]["platform_commission_inr"] == 180.0
+    assert me["metrics"]["net_payout_eligible_inr"] == 1620.0
+
+    # Verify payments/status honestly reports COD ONLY
+    ps = client.get("/api/v1/payments/status").json()
+    assert ps["payment_mode"] == "cod_only"
+    assert ps["cod_enabled"] is True
+    assert ps["online_payments_enabled"] is False

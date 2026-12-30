@@ -46,14 +46,23 @@ class Settings(BaseSettings):
     embedding_provider: Literal["local", "gemini", "hashed_fallback"] = "hashed_fallback"
 
     # Image Gen / VTON / Avatar
-    # Default to zero-key free 'pollinations' (with automatic AI Horde fallback) so AI Stylist,
-    # Outfit Creator, and Virtual Studio return real photorealistic model images out of the box.
-    # Paid providers (gemini | huggingface | openai) activate only when their API keys are provided.
+    # Pollinations remains the mandatory PRIMARY provider (zero-key Classic API or authenticated gen.pollinations.ai).
+    # Secondary fallback providers activate ONLY when valid API credentials are configured (no invalid anonymous keys).
     image_gen_provider: str = "pollinations"
+    image_gen_fallback_provider: str = "auto"
     image_gen_api_key: str = ""
     image_gen_model: str = ""
     pollinations_api_key: str = ""
+    pollinations_max_retries: int = Field(default=2, ge=0, le=5)
+    pollinations_max_concurrency: int = Field(default=2, ge=1, le=8)
+    ai_horde_api_key: str = ""
     hf_token: str = ""
+    # Local free ComfyUI API (Windows 11 AMD GPU / CPU fallback; requires user PC switched on)
+    comfyui_enabled: bool = False
+    comfyui_url: str = "http://127.0.0.1:8188"
+    comfyui_checkpoint: str = ""
+    cod_enabled: bool = True
+    platform_commission_pct: float = Field(default=10.0, ge=0.0, le=50.0)
     vton_provider: str = "none"
     vton_api_key: str = ""
     video_gen_provider: str = "none"
@@ -65,7 +74,7 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str = ""
     gmail_client_id: str = ""
     gmail_client_secret: str = ""
-    gmail_refresh_TOKEN: str = ""
+    gmail_refresh_token: str = ""
     ms_graph_client_id: str = ""
     ms_graph_client_secret: str = ""
     ms_graph_tenant_id: str = ""
@@ -128,6 +137,16 @@ class Settings(BaseSettings):
             "redis": bool(self.redis_url),
             "gemini": bool(self.gemini_api_key),
             "image_gen": img_ready,
+            "pollinations_key": bool(self.pollinations_api_key),
+            "image_fallback": bool(
+                self.comfyui_enabled
+                or self.hf_token
+                or self.gemini_api_key
+                or self.image_gen_api_key
+                or self.ai_horde_api_key
+            ),
+            "comfyui": bool(self.comfyui_enabled and self.comfyui_url),
+            "cod_checkout": bool(self.cod_enabled),
             "vton": bool(self.vton_provider != "none" and (self.vton_api_key or self.hf_token)),
             "video_gen": bool(self.video_gen_provider != "none" and self.video_gen_api_key),
             "whatsapp": bool(self.whatsapp_access_token and self.whatsapp_phone_number_id),
